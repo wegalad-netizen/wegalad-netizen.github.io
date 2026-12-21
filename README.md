@@ -6,7 +6,8 @@ The look is inspired by streaming services like watch.plex.tv: a near-black canv
 
 No build step — plain HTML, CSS, and JavaScript.
 
-**Live site (GitHub Pages):** https://wegalad-netizen.github.io/  
+**Live site (Cloudflare Pages):** https://voxwebsite.pages.dev/  
+**GitHub mirror (GitHub Pages):** https://wegalad-netizen.github.io/  
 **Source repo:** https://github.com/wegalad-netizen/wegalad-netizen.github.io
 
 ## Pages
@@ -50,7 +51,7 @@ Out of the box `google.clientId` in `js/config.js` is empty, so clicking “Cont
 To enable real Google sign-in:
 
 1. Open the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → **Create credentials → OAuth client ID → Web application**.
-2. Add your site's origins under **Authorized JavaScript origins** (for example `http://localhost:8099` for local preview and `https://wegalad-netizen.github.io` for the GitHub Pages site — no trailing slash, no wildcards). Google sign-in needs an `http(s)` origin, so it will not work from `file://`.
+2. Add your site's origins under **Authorized JavaScript origins** (for example `http://localhost:8099` for local preview, `https://voxwebsite.pages.dev` for the Cloudflare Pages site and `https://wegalad-netizen.github.io` for the GitHub Pages mirror — no trailing slash, no wildcards). Google sign-in needs an `http(s)` origin, so it will not work from `file://`.
 3. Copy the client ID (it ends in `.apps.googleusercontent.com`) into `google.clientId` in `js/config.js`.
 4. Optionally set `owner.email` to the owner's Google email. That account will then unlock `studio.html` and post owner-badged comments without the passphrase. (Only real, email-verified Google accounts are accepted for this — local fallback accounts are excluded.)
 5. Reload the site. The name-and-email dialog disappears and Google's official button renders instead.
@@ -73,9 +74,12 @@ Paste the output into `owner.hash` in `js/config.js` (and change `owner.salt` if
 - The owner studio is only opened from the footer’s “Owner studio” link (`studio.html?login=1`). Visiting `studio.html` directly while signed out redirects to `index.html`.
 - Every page sets `<title>`, `application-name`, `og:site_name` and `apple-mobile-web-app-title` to **VOX**, and links `manifest.webmanifest` (name `VOX`, short name `VOX`, icons `assets/icon-192.png`, `assets/icon-512.png`, `assets/icon-maskable-512.png`). Use the browser’s **Add to Home Screen / Install app** option to save the site as **VOX** with the VOX icon.
 
-## Deploying (GitHub Pages)
+## Deploying
 
-The site is hosted from the `main` branch of `wegalad-netizen/wegalad-netizen.github.io` (a GitHub Pages user site) via GitHub Pages (no build step). To publish changes:
+The site is published in two places from the same source files:
+
+- **Cloudflare Pages (primary):** https://voxwebsite.pages.dev/ — a direct-upload Pages project named `voxwebsite` (no build step). Publish changes by uploading the folder to the `voxwebsite` Pages project (Wrangler: `wrangler pages deploy . --project-name=voxwebsite --branch=main`, or the Cloudflare dashboard → Workers & Pages → `voxwebsite` → Create deployment). Cloudflare Pages serves clean URLs (`/about`, `/post?slug=…`); `.html` links redirect automatically.
+- **GitHub Pages (mirror):** https://wegalad-netizen.github.io/ — served from the `main` branch of `wegalad-netizen/wegalad-netizen.github.io` (a GitHub Pages user site). To publish changes:
 
 ```bash
 git add -A && git commit -m "Update site" && git push
@@ -83,7 +87,7 @@ git add -A && git commit -m "Update site" && git push
 
 GitHub Pages redeploys automatically within a minute. If you fork or rename the repo, enable **Settings → Pages → Source: Deploy from a branch → main / (root)**.
 
-After deploying, add the Pages origin (`https://wegalad-netizen.github.io`) to **Authorized JavaScript origins** for your Google OAuth client ID so real Google sign-in works on the live site.
+After deploying, add both origins (`https://voxwebsite.pages.dev` and `https://wegalad-netizen.github.io`) to **Authorized JavaScript origins** for your Google OAuth client ID so real Google sign-in works on the live site.
 
 ## Preview locally
 
