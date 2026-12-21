@@ -6,8 +6,8 @@ The look is inspired by streaming services like watch.plex.tv: a near-black canv
 
 No build step — plain HTML, CSS, and JavaScript.
 
-**Live site (GitHub Pages):** https://wegalad-netizen.github.io/vox-website/  
-**Source repo:** https://github.com/wegalad-netizen/vox-website
+**Live site (GitHub Pages):** https://wegalad-netizen.github.io/  
+**Source repo:** https://github.com/wegalad-netizen/wegalad-netizen.github.io
 
 ## Pages
 
@@ -75,7 +75,7 @@ Paste the output into `owner.hash` in `js/config.js` (and change `owner.salt` if
 
 ## Deploying (GitHub Pages)
 
-The site is hosted from the `main` branch of `wegalad-netizen/vox-website` via GitHub Pages (no build step). To publish changes:
+The site is hosted from the `main` branch of `wegalad-netizen/wegalad-netizen.github.io` (a GitHub Pages user site) via GitHub Pages (no build step). To publish changes:
 
 ```bash
 git add -A && git commit -m "Update site" && git push
