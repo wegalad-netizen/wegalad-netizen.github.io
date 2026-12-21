@@ -1,0 +1,1077 @@
+/* ============================================================
+   VOX — core helpers, UI builders, common page behaviour
+   ============================================================ */
+(function () {
+  "use strict";
+
+  const POSTS = Array.isArray(window.POSTS) ? window.POSTS : [];
+  const CFG = window.VOX || {};
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const page = document.body.dataset.page || "";
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------------- storage ---------------- */
+  const store = {
+    get(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) { return fallback; }
+    },
+    set(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+      catch (e) { return false; }
+    },
+    remove(key) {
+      try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+    },
+  };
+
+  /* ============================================================
+     SECURITY: hashing, owner access, sanitising, custom posts
+     ============================================================ */
+
+  /* Pure-JS SHA-256 (works on http(s) and file://, no Web Crypto needed). */
+  const SHA_K = new Uint32Array([
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+  ]);
+
+  function utf8Bytes(str) {
+    const out = [];
+    for (let i = 0; i < str.length; i++) {
+      let c = str.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+      else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
+        const c2 = str.charCodeAt(++i);
+        const cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00);
+        out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+      } else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+    }
+    return new Uint8Array(out);
+  }
+
+  function sha256Bytes(bytes) {
+    const l = bytes.length;
+    const paddedLen = (((l + 9) + 63) >> 6) << 6;
+    const withPad = new Uint8Array(paddedLen);
+    withPad.set(bytes);
+    withPad[l] = 0x80;
+    const dv = new DataView(withPad.buffer);
+    const bitLen = l * 8;
+    dv.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+    dv.setUint32(paddedLen - 4, bitLen >>> 0, false);
+    const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+    const w = new Uint32Array(64);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let off = 0; off < paddedLen; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    const out = new Uint8Array(32);
+    const odv = new DataView(out.buffer);
+    for (let i = 0; i < 8; i++) odv.setUint32(i * 4, H[i], false);
+    return out;
+  }
+
+  const toHex = (bytes) => Array.from(bytes).map((x) => x.toString(16).padStart(2, "0")).join("");
+
+  function hashPassphrase(pass, salt, iterations) {
+    let digest = sha256Bytes(utf8Bytes(salt + ":" + pass));
+    for (let i = 1; i < iterations; i++) digest = sha256Bytes(digest);
+    return toHex(digest);
+  }
+
+  function randomHex(n) {
+    const bytes = new Uint8Array(n);
+    try {
+      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+      else for (let i = 0; i < n; i++) bytes[i] = Math.floor(Math.random() * 256);
+    } catch (e) { for (let i = 0; i < n; i++) bytes[i] = Math.floor(Math.random() * 256); }
+    return toHex(bytes);
+  }
+
+  /* ---------------- owner access ---------------- */
+  const ownerCfg = CFG.owner || {};
+  const OWNER_NAME = String(ownerCfg.name || "autoroice dev");
+  const OWNER_SALT = String(ownerCfg.salt || "");
+  const OWNER_HASH = String(ownerCfg.hash || "").toLowerCase();
+  const OWNER_ITER = Math.max(1000, Math.min(100000, parseInt(ownerCfg.iterations, 10) || 6000));
+  const OWNER_HOURS = Math.max(1, Math.min(168, Number(ownerCfg.sessionHours) || 12));
+  const OWNER_SESSION_KEY = "vox_owner_session";
+  const OWNER_GUARD_KEY = "vox_owner_guard";
+  const OWNER_MAX_FAILS = 5;
+  const OWNER_LOCK_MS = 30000;
+
+  function ownerToken(exp, nonce) {
+    return toHex(sha256Bytes(utf8Bytes(OWNER_HASH + ":" + exp + ":" + nonce)));
+  }
+
+  function ownerSession() {
+    const s = store.get(OWNER_SESSION_KEY, null);
+    if (!s || typeof s !== "object") return null;
+    if (typeof s.exp !== "number" || typeof s.nonce !== "string" || typeof s.token !== "string") return null;
+    if (Date.now() > s.exp || s.token !== ownerToken(s.exp, s.nonce)) {
+      store.remove(OWNER_SESSION_KEY);
+      return null;
+    }
+    return s;
+  }
+
+  /* Google sign-in can also unlock owner access when owner.email matches. */
+  function isOwnerViaGoogle() {
+    const email = ownerEmail();
+    const user = currentUser();
+    return !!(email && user && !user.local && user.emailVerified && user.email.toLowerCase() === email);
+  }
+
+  const isOwner = () => !!ownerSession() || isOwnerViaGoogle();
+
+  function ownerLogin(pass) {
+    if (!OWNER_HASH || !OWNER_SALT) return { ok: false, error: "Owner access is not configured." };
+    const now = Date.now();
+    const guardRaw = store.get(OWNER_GUARD_KEY, null);
+    const guard = guardRaw && typeof guardRaw === "object" ? guardRaw : { fails: 0, lockUntil: 0 };
+    if (typeof guard.lockUntil === "number" && guard.lockUntil > now) {
+      return { ok: false, error: "Too many attempts. Try again in " + Math.ceil((guard.lockUntil - now) / 1000) + "s." };
+    }
+    const digest = hashPassphrase(String(pass || ""), OWNER_SALT, OWNER_ITER);
+    let diff = digest.length ^ OWNER_HASH.length;
+    const len = Math.max(digest.length, OWNER_HASH.length);
+    for (let i = 0; i < len; i++) diff |= (digest.charCodeAt(i) || 0) ^ (OWNER_HASH.charCodeAt(i) || 0);
+    if (diff === 0) {
+      store.set(OWNER_GUARD_KEY, { fails: 0, lockUntil: 0 });
+      const exp = now + OWNER_HOURS * 3600000;
+      const nonce = randomHex(16);
+      store.set(OWNER_SESSION_KEY, { exp, nonce, token: ownerToken(exp, nonce) });
+      try { window.dispatchEvent(new CustomEvent("vox:owner-change")); } catch (e) { /* ignore */ }
+      return { ok: true };
+    }
+    const fails = (Number(guard.fails) || 0) + 1;
+    if (fails >= OWNER_MAX_FAILS) {
+      store.set(OWNER_GUARD_KEY, { fails: 0, lockUntil: now + OWNER_LOCK_MS });
+      return { ok: false, error: "Too many attempts. Locked for " + Math.round(OWNER_LOCK_MS / 1000) + " seconds." };
+    }
+    store.set(OWNER_GUARD_KEY, { fails, lockUntil: 0 });
+    return { ok: false, error: "Incorrect passphrase. " + (OWNER_MAX_FAILS - fails) + " attempt" + (OWNER_MAX_FAILS - fails === 1 ? "" : "s") + " left." };
+  }
+
+  function ownerLogout() {
+    store.remove(OWNER_SESSION_KEY);
+    try { window.dispatchEvent(new CustomEvent("vox:owner-change")); } catch (e) { /* ignore */ }
+  }
+
+  /* ============================================================
+     Google sign-in (public browsing, commenting requires login)
+     ============================================================ */
+  const USER_SESSION_KEY = "vox_user_session";
+  const USER_SESSION_DAYS = 7;
+  const GOOGLE_G_ICON = '<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+
+  function googleClientId() {
+    const g = CFG.google || {};
+    const id = String(g.clientId || "").trim();
+    return /^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/.test(id) ? id : "";
+  }
+
+  const googleConfigured = () => !!googleClientId();
+
+  function ownerEmail() {
+    return String((CFG.owner && CFG.owner.email) || "").trim().toLowerCase();
+  }
+
+  function base64UrlDecode(str) {
+    const b64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+    const pad = b64.length % 4 ? "=".repeat(4 - (b64.length % 4)) : "";
+    const bin = atob(b64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (typeof TextDecoder !== "undefined") return new TextDecoder("utf-8").decode(bytes);
+    let out = "";
+    for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
+    try { return decodeURIComponent(escape(out)); } catch (e) { return out; }
+  }
+
+  function parseJwtPayload(token) {
+    const parts = String(token || "").split(".");
+    if (parts.length !== 3) return null;
+    try {
+      const data = JSON.parse(base64UrlDecode(parts[1]));
+      return data && typeof data === "object" ? data : null;
+    } catch (e) { return null; }
+  }
+
+  function normalizeUser(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const name = String(raw.name || "").trim().replace(/\s+/g, " ").slice(0, 60);
+    const email = String(raw.email || "").trim().toLowerCase().slice(0, 120);
+    const sub = String(raw.sub || "").trim().slice(0, 120);
+    if (name.length < 2 || !sub) return null;
+    const picture = safeMediaUrl(raw.picture);
+    return {
+      sub, name, email,
+      picture: /^https:\/\//i.test(picture) ? picture : "",
+      local: !!raw.local,
+      emailVerified: raw.emailVerified === true,
+    };
+  }
+
+  function currentUser() {
+    const s = store.get(USER_SESSION_KEY, null);
+    if (!s || typeof s !== "object" || typeof s.exp !== "number" || Date.now() > s.exp) {
+      if (s) store.remove(USER_SESSION_KEY);
+      return null;
+    }
+    const user = normalizeUser(s.user);
+    if (!user) { store.remove(USER_SESSION_KEY); return null; }
+    return user;
+  }
+
+  function emitAuthChange() {
+    try { window.dispatchEvent(new CustomEvent("vox:auth-change")); } catch (e) { /* ignore */ }
+    try { window.dispatchEvent(new CustomEvent("vox:owner-change")); } catch (e) { /* ignore */ }
+  }
+
+  function setUserSession(user, expiresAt) {
+    const exp = Math.min(expiresAt || 0, Date.now() + USER_SESSION_DAYS * 86400000);
+    if (!store.set(USER_SESSION_KEY, { user, exp })) return false;
+    emitAuthChange();
+    return true;
+  }
+
+  function signOutUser() {
+    store.remove(USER_SESSION_KEY);
+    try {
+      if (window.google && window.google.accounts && window.google.accounts.id && window.google.accounts.id.disableAutoSelect) {
+        window.google.accounts.id.disableAutoSelect();
+      }
+    } catch (e) { /* ignore */ }
+    emitAuthChange();
+  }
+
+  /* Validate the Google ID token claims (client-side only — see README). */
+  function handleGoogleCredential(credential) {
+    const clientId = googleClientId();
+    if (!clientId) return { ok: false, error: "Google sign-in is not configured." };
+    const payload = parseJwtPayload(credential);
+    if (!payload) return { ok: false, error: "Google sign-in response was invalid." };
+    const iss = String(payload.iss || "");
+    const now = Math.floor(Date.now() / 1000);
+    if (iss !== "accounts.google.com" && iss !== "https://accounts.google.com") {
+      return { ok: false, error: "Unexpected Google token issuer." };
+    }
+    if (payload.aud !== clientId) return { ok: false, error: "Google token was issued for a different site." };
+    if (typeof payload.exp !== "number" || payload.exp <= now) return { ok: false, error: "Google sign-in expired. Please try again." };
+    if (!payload.sub) return { ok: false, error: "Google account details were incomplete." };
+    const user = normalizeUser({
+      sub: payload.sub,
+      name: payload.name || String(payload.email || "").split("@")[0],
+      email: payload.email || "",
+      picture: payload.picture || "",
+      local: false,
+      emailVerified: payload.email_verified === true || payload.email_verified === "true",
+    });
+    if (!user || !user.email) return { ok: false, error: "Google account details were incomplete." };
+    if (!setUserSession(user, payload.exp * 1000)) return { ok: false, error: "Could not save your session in this browser." };
+    return { ok: true, user };
+  }
+
+  /* Local sign-in fallback used only while google.clientId is empty. */
+  function localSignIn(input) {
+    if (googleConfigured()) return { ok: false, error: "Use the Google button to sign in." };
+    const data = input && typeof input === "object" ? input : {};
+    const name = String(data.name || "").trim().replace(/\s+/g, " ").slice(0, 60);
+    const email = String(data.email || "").trim().toLowerCase();
+    if (name.length < 2) return { ok: false, error: "Enter the name you want shown on comments." };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) return { ok: false, error: "Enter a valid email address." };
+    const user = normalizeUser({
+      sub: "local:" + toHex(sha256Bytes(utf8Bytes(email))).slice(0, 24),
+      name, email, picture: "", local: true, emailVerified: false,
+    });
+    if (!user) return { ok: false, error: "Could not create your sign-in." };
+    if (!setUserSession(user, Date.now() + USER_SESSION_DAYS * 86400000)) {
+      return { ok: false, error: "Could not save your session in this browser." };
+    }
+    return { ok: true, user };
+  }
+
+  /* Who is posting a comment? Owner identity wins; otherwise the signed-in user. */
+  function currentCommenter() {
+    const user = currentUser();
+    const viaGoogle = !!(user && isOwnerViaGoogle());
+    if (isOwner()) {
+      return {
+        name: OWNER_NAME, owner: true,
+        picture: viaGoogle ? user.picture : "",
+        source: viaGoogle ? "google" : "owner",
+      };
+    }
+    if (!user) return null;
+    return { name: user.name, owner: false, picture: user.picture, source: user.local ? "local" : "google" };
+  }
+
+  /* ---------------- Google Identity Services button ---------------- */
+  let gisPromise = null;
+  let gisInitClientId = null;
+
+  function loadGoogleIdentity() {
+    if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve(window.google.accounts.id);
+    if (gisPromise) return gisPromise;
+    gisPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.defer = true;
+      s.onload = () => {
+        const idLib = window.google && window.google.accounts && window.google.accounts.id;
+        if (idLib) resolve(idLib);
+        else { gisPromise = null; reject(new Error("Google Identity script did not initialise.")); }
+      };
+      s.onerror = () => { gisPromise = null; reject(new Error("Could not load Google sign-in.")); };
+      document.head.appendChild(s);
+    });
+    return gisPromise;
+  }
+
+  function ensureGoogleInit(idLib) {
+    const clientId = googleClientId();
+    if (gisInitClientId === clientId) return;
+    idLib.initialize({
+      client_id: clientId,
+      callback: (response) => {
+        const res = handleGoogleCredential(response && response.credential);
+        if (res.ok) toast("Signed in as " + res.user.name + ".");
+        else toast(res.error || "Google sign-in failed.");
+      },
+      auto_select: false,
+      cancel_on_tap_outside: true,
+      ux_mode: "popup",
+    });
+    gisInitClientId = clientId;
+  }
+
+  let authModal = null;
+  function ensureAuthModal() {
+    if (authModal) return authModal;
+    const wrap = document.createElement("div");
+    wrap.className = "auth-modal";
+    wrap.hidden = true;
+    wrap.innerHTML = `
+      <div class="auth-backdrop" data-auth-close></div>
+      <div class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+        <button class="auth-close" type="button" data-auth-close aria-label="Close sign-in">${ICON.close}</button>
+        <p class="kicker">Comments · Sign in</p>
+        <h2 id="auth-modal-title">Sign in to comment</h2>
+        <p class="auth-lead">Enter the display name and email you want to use for comments. Your name appears on your note; your email is never shown publicly.</p>
+        <form id="auth-signin-form" novalidate>
+          <div class="field">
+            <label for="auth-signin-name">Display name</label>
+            <input id="auth-signin-name" name="name" type="text" maxlength="60" autocomplete="name" placeholder="e.g. Sam Rivera" required>
+          </div>
+          <div class="field">
+            <label for="auth-signin-email">Email</label>
+            <input id="auth-signin-email" name="email" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" required>
+          </div>
+          <p class="form-hint" id="auth-signin-hint" aria-live="polite"></p>
+          <div class="auth-actions">
+            <button class="btn btn-ghost" type="button" data-auth-close>Cancel</button>
+            <button class="btn btn-primary" type="submit">Continue</button>
+          </div>
+        </form>
+      </div>`;
+    document.body.appendChild(wrap);
+    const close = () => { wrap.hidden = true; document.body.classList.remove("auth-open"); };
+    wrap.addEventListener("click", (e) => { if (e.target.closest("[data-auth-close]")) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !wrap.hidden) close(); });
+    const form = wrap.querySelector("#auth-signin-form");
+    const hint = wrap.querySelector("#auth-signin-hint");
+    form.addEventListener("input", () => { hint.textContent = ""; hint.classList.remove("error"); });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const res = localSignIn({
+        name: wrap.querySelector("#auth-signin-name").value,
+        email: wrap.querySelector("#auth-signin-email").value,
+      });
+      if (!res.ok) {
+        hint.textContent = res.error || "Could not sign in.";
+        hint.classList.add("error");
+        return;
+      }
+      form.reset();
+      close();
+      toast("Signed in as " + res.user.name + ".");
+    });
+    authModal = {
+      wrap, close,
+      open() {
+        wrap.hidden = false;
+        document.body.classList.add("auth-open");
+        const first = wrap.querySelector("#auth-signin-name");
+        if (first) first.focus();
+      },
+    };
+    return authModal;
+  }
+
+  function openSignIn() { ensureAuthModal().open(); }
+
+  async function mountGoogleButton(el, opts = {}) {
+    if (!el) return false;
+    el.innerHTML = "";
+    if (googleConfigured()) {
+      el.classList.add("google-slot-loading");
+      try {
+        const idLib = await loadGoogleIdentity();
+        ensureGoogleInit(idLib);
+        el.classList.remove("google-slot-loading");
+        el.innerHTML = "";
+        const width = Math.max(200, Math.min(320, Number(opts.width) || 280));
+        idLib.renderButton(el, {
+          theme: "filled_black", size: "large", shape: "pill",
+          text: "continue_with", logo_alignment: "left", width,
+        });
+        return true;
+      } catch (e) {
+        el.classList.remove("google-slot-loading");
+        el.innerHTML = '<p class="google-error">Google sign-in could not load. Check your connection or site settings.</p>';
+        return false;
+      }
+    }
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "google-btn";
+    btn.innerHTML = GOOGLE_G_ICON + "<span>Continue with Google</span>";
+    btn.addEventListener("click", openSignIn);
+    el.appendChild(btn);
+    return true;
+  }
+
+  /* ---------------- URL + HTML sanitising ---------------- */
+  function safeMediaUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s || s.length > 500) return "";
+    if (/^https:\/\/[^\s"'<>]+$/i.test(s)) return s;
+    if (/^(?!\/)(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\/-]*$/.test(s)) return s;
+    return "";
+  }
+
+  function safeHref(raw) {
+    const s = String(raw || "").trim();
+    if (!s || s.length > 500) return "";
+    if (/^(https?:\/\/|mailto:)[^\s"'<>]+$/i.test(s)) return s;
+    if (/^(#|\/)?[A-Za-z0-9._\/#?=&%-]*$/.test(s) && !/^\/\//.test(s)) return s;
+    return "";
+  }
+
+  const ALLOWED_TAGS = new Set(["P", "BR", "H2", "H3", "H4", "UL", "OL", "LI", "STRONG", "EM", "B", "I", "BLOCKQUOTE", "A", "CODE", "PRE"]);
+  const DROP_TAGS = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "FORM", "INPUT", "BUTTON", "TEXTAREA", "SELECT", "OPTION", "SVG", "MATH", "LINK", "META", "BASE", "NOSCRIPT", "TEMPLATE", "IMG", "VIDEO", "AUDIO", "SOURCE", "CANVAS"]);
+
+  function sanitizeHTML(html) {
+    const input = String(html || "");
+    if (!input.trim() || typeof DOMParser === "undefined") return "";
+    let doc;
+    try { doc = new DOMParser().parseFromString(input, "text/html"); }
+    catch (e) { return ""; }
+    const source = doc && doc.body;
+    if (!source) return "";
+    const out = document.createElement("div");
+    const clean = (src, dest) => {
+      src.childNodes.forEach((node) => {
+        if (node.nodeType === 3) { dest.appendChild(document.createTextNode(node.nodeValue || "")); return; }
+        if (node.nodeType !== 1) return;
+        const tag = node.tagName.toUpperCase();
+        if (DROP_TAGS.has(tag)) return;
+        if (!ALLOWED_TAGS.has(tag)) { clean(node, dest); return; }
+        const el = document.createElement(tag.toLowerCase());
+        if (tag === "A") {
+          const href = safeHref(node.getAttribute("href"));
+          if (!href) { clean(node, dest); return; }
+          el.setAttribute("href", href);
+          if (/^https?:\/\//i.test(href)) { el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); }
+        }
+        dest.appendChild(el);
+        clean(node, el);
+      });
+    };
+    clean(source, out);
+    return out.innerHTML;
+  }
+
+  /* ---------------- owner-published local posts ---------------- */
+  const ALLOWED_CATS = ["Commercial", "K-Drama", "Character", "Narration", "Audio Drama", "Updates"];
+  const CUSTOM_POSTS_KEY = "vox_custom_posts";
+  const MAX_CUSTOM_POSTS = 50;
+
+  function slugify(str) {
+    return String(str || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/g, "") || "post";
+  }
+
+  function normalizeCustomPost(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const slug = String(raw.slug || "");
+    if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(slug)) return null;
+    const title = String(raw.title || "").trim().slice(0, 120);
+    const excerpt = String(raw.excerpt || "").trim().slice(0, 400);
+    const content = sanitizeHTML(String(raw.content || "")).slice(0, 40000);
+    if (title.length < 3 || excerpt.length < 5 || !content) return null;
+    const category = ALLOWED_CATS.includes(raw.category) ? raw.category : "Updates";
+    const video = safeMediaUrl(raw.video);
+    const poster = safeMediaUrl(raw.poster);
+    const duration = Math.max(0, Math.min(86400, Number(raw.duration) || 0));
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || "")) ? String(raw.date) : new Date().toISOString().slice(0, 10);
+    const cover = /^cover-[1-6]$/.test(String(raw.cover || "")) ? String(raw.cover) : "cover-1";
+    const glyph = String(raw.glyph || "VX").replace(/[^A-Za-z0-9!?&]/g, "").slice(0, 2) || "VX";
+    return {
+      slug, title, excerpt, category, type: video ? "video" : "update", date,
+      video: video || null, youtube: null, poster: poster || null,
+      duration: video ? duration : 0, credit: null, cover, glyph,
+      likes: 0, comments: [], content, custom: true, author: OWNER_NAME,
+    };
+  }
+
+  function customPosts() {
+    const raw = store.get(CUSTOM_POSTS_KEY, []);
+    if (!Array.isArray(raw)) return [];
+    return raw.map(normalizeCustomPost).filter(Boolean).slice(0, MAX_CUSTOM_POSTS);
+  }
+
+  const allPosts = () => customPosts().concat(POSTS);
+
+  function addCustomPost(input) {
+    if (!isOwner()) return { ok: false, error: "Only " + OWNER_NAME + " can publish posts." };
+    const data = input && typeof input === "object" ? input : {};
+    const title = String(data.title || "").trim();
+    const excerpt = String(data.excerpt || "").trim();
+    const rawContent = String(data.content || "").trim();
+    const content = sanitizeHTML(rawContent);
+    const videoRaw = String(data.video || "").trim();
+    const video = videoRaw ? safeMediaUrl(videoRaw) : "";
+    const posterRaw = String(data.poster || "").trim();
+    const poster = posterRaw ? safeMediaUrl(posterRaw) : "";
+    const duration = Number(data.duration) || 0;
+    if (title.length < 3 || title.length > 120) return { ok: false, error: "Title must be 3–120 characters." };
+    if (excerpt.length < 10 || excerpt.length > 400) return { ok: false, error: "Excerpt must be 10–400 characters." };
+    if (!content || content.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim().length < 10) {
+      return { ok: false, error: "Post content needs at least 10 characters of text." };
+    }
+    if (videoRaw && !video) return { ok: false, error: "Video URL must be an https:// link or a relative path without “..”." };
+    if (posterRaw && !poster) return { ok: false, error: "Poster URL must be an https:// link or a relative path without “..”." };
+    if (video && !(duration > 0 && duration <= 86400)) return { ok: false, error: "Add the video duration in seconds (for example 13)." };
+    if (!ALLOWED_CATS.includes(data.category)) return { ok: false, error: "Pick a valid category." };
+    const existing = customPosts();
+    if (existing.length >= MAX_CUSTOM_POSTS) return { ok: false, error: "Local post limit reached (" + MAX_CUSTOM_POSTS + "). Delete a local post first." };
+    const taken = new Set(allPosts().map((p) => p.slug));
+    const base = slugify(title);
+    let slug = base, n = 2;
+    while (taken.has(slug)) { slug = base + "-" + n; n++; }
+    const letters = title.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    const post = normalizeCustomPost({
+      slug, title, excerpt, content, category: data.category,
+      date: new Date().toISOString().slice(0, 10),
+      video: video || null, poster: poster || null,
+      duration: video ? duration : 0,
+      cover: "cover-" + (1 + (existing.length % 6)),
+      glyph: letters.slice(0, 2) || "VX",
+    });
+    if (!post) return { ok: false, error: "Could not save this post — check the fields and try again." };
+    if (!store.set(CUSTOM_POSTS_KEY, [post].concat(existing).slice(0, MAX_CUSTOM_POSTS))) {
+      return { ok: false, error: "Could not save to browser storage (quota or private mode)." };
+    }
+    return { ok: true, post };
+  }
+
+  function deleteCustomPost(slug) {
+    if (!isOwner()) return { ok: false, error: "Only " + OWNER_NAME + " can delete posts." };
+    const existing = customPosts();
+    const next = existing.filter((p) => p.slug !== slug);
+    if (next.length === existing.length) return { ok: false, error: "Post not found." };
+    store.set(CUSTOM_POSTS_KEY, next);
+    const cm = store.get("vox_comments", {});
+    if (cm && typeof cm === "object" && cm[slug]) { delete cm[slug]; store.set("vox_comments", cm); }
+    const likes = store.get("vox_likes", {});
+    if (likes && typeof likes === "object" && likes[slug]) { delete likes[slug]; store.set("vox_likes", likes); }
+    return { ok: true };
+  }
+
+  /* ---------------- icons ---------------- */
+  const ICON = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6a.6.6 0 0 0 .92.5l10.6-6.8a.6.6 0 0 0 0-1L8.92 4.7A.6.6 0 0 0 8 5.2z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.6" y="4.8" width="3.8" height="14.4" rx="1.2"/><rect x="13.6" y="4.8" width="3.8" height="14.4" rx="1.2"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></svg>',
+    heartFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></svg>',
+    comment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.2-.6L3 21l1.7-4.6A8.3 8.3 0 0 1 3 11.5a8.5 8.5 0 0 1 9-8.5 8.5 8.5 0 0 1 9 8.5z"/></svg>',
+    arrowRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    arrowLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>',
+    headphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
+    megaphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l4 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M14 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/></svg>',
+    sparkle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15.5A2.5 2.5 0 0 1 2.5 13V5.5A2.5 2.5 0 0 1 5 3h7.5A2.5 2.5 0 0 1 15 5.5"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3z"/></svg>',
+    volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>',
+    volumeMute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/></svg>',
+    fullscreen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    replay: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5V9h4.5"/></svg>',
+    mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.5 7l.8 12.2A2 2 0 0 0 9.3 21h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v6M14 11v6"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-2.9 8.1-7 10-4.1-1.9-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4.5"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z"/></svg>',
+    whatsapp: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2A9.7 9.7 0 0 0 3.6 16.8L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2zm0 17.6a7.9 7.9 0 0 1-4-1.1l-.3-.2-3 .8.8-2.9-.2-.3a7.9 7.9 0 1 1 6.7 3.7zm4.4-5.9c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.6-1.3.1-.2 0-.4 0-.5l-.7-1.7c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.6.6 2.3.7 3.1.6.5-.1 1.4-.6 1.6-1.2.2-.6.2-1.1.1-1.2z"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 3H22l-6.8 7.8L23 21h-6.3l-4.9-6.4L6.2 21H3l7.3-8.4L1.5 3h6.4l4.4 5.8L18.9 3zm-1.1 16h1.7L7.9 4.7H6.1L17.8 19z"/></svg>',
+  };
+
+  const SOCIAL_ICON = {
+    youtube: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.6 7.2a2.8 2.8 0 0 0-2-2C17.9 4.8 12 4.8 12 4.8s-5.9 0-7.6.4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 2 12a29 29 0 0 0 .4 4.8 2.8 2.8 0 0 0 2 2c1.7.4 7.6.4 7.6.4s5.9 0 7.6-.4a2.8 2.8 0 0 0 2-2A29 29 0 0 0 22 12a29 29 0 0 0-.4-4.8zM10 15.2V8.8l5.5 3.2z"/></svg>',
+    instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="0.6" fill="currentColor"/></svg>',
+    tiktok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4v10.6a3.6 3.6 0 1 1-3.1-3.57"/><path d="M14 4c.4 2.5 2.1 4.1 4.6 4.3"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 3H22l-6.8 7.8L23 21h-6.3l-4.9-6.4L6.2 21H3l7.3-8.4L1.5 3h6.4l4.4 5.8L18.9 3zm-1.1 16h1.7L7.9 4.7H6.1L17.8 19z"/></svg>',
+    mail: ICON.mail,
+  };
+
+  /* ---------------- formatting helpers ---------------- */
+  const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function fmtDate(iso) {
+    if (!iso) return "";
+    const d = iso.length === 10 ? new Date(iso + "T12:00:00") : new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+
+  function timeAgo(iso) {
+    const d = new Date(iso);
+    const diff = Date.now() - d.getTime();
+    if (!isFinite(diff)) return "";
+    if (diff < 0) return fmtDate(iso.slice(0, 10));
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return "just now";
+    if (m < 60) return m + "m ago";
+    const h = Math.floor(m / 60);
+    if (h < 24) return h + "h ago";
+    const days = Math.floor(h / 24);
+    if (days < 7) return days + "d ago";
+    return fmtDate(iso.slice(0, 10));
+  }
+
+  const initials = (name) => String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+  const getPost = (slug) => allPosts().find((p) => p.slug === slug);
+  const isYouTube = (post) => !!(post && post.youtube);
+  const hasVideo = (post) => !!(post && (post.video || post.youtube));
+  const sortedPosts = () => allPosts().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+  const readMins = (post) => Math.max(2, Math.ceil(String(post.content || "").replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length / 190));
+
+  /* ---------------- toast ---------------- */
+  let toastTimer;
+  function toast(msg) {
+    let el = $("#toast");
+    if (!el) { el = document.createElement("div"); el.id = "toast"; el.className = "toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); document.body.appendChild(el); }
+    el.textContent = msg;
+    el.classList.remove("show");
+    void el.offsetWidth;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 3000);
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) { /* fall through */ }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  function flashLabel(btn, text) {
+    const span = btn.querySelector("span");
+    if (!span) return;
+    if (!btn.dataset.origLabel) btn.dataset.origLabel = span.textContent;
+    span.textContent = text;
+    clearTimeout(btn._flashTimer);
+    btn._flashTimer = setTimeout(() => { span.textContent = btn.dataset.origLabel; }, 1800);
+  }
+
+  /* ---------------- likes ---------------- */
+  const likeState = () => {
+    const s = store.get("vox_likes", {});
+    return s && typeof s === "object" && !Array.isArray(s) ? s : {};
+  };
+  const likeCount = (post) => (post.likes || 0) + (likeState()[post.slug] ? 1 : 0);
+
+  function likeButtonHTML(post, extra = "") {
+    const liked = !!likeState()[post.slug];
+    return `<button class="like-btn ${extra}${liked ? " liked" : ""}" type="button" data-like="${esc(post.slug)}" aria-pressed="${liked}" aria-label="Like this post">
+      <span class="like-icon">${liked ? ICON.heartFill : ICON.heart}</span>
+      <span class="like-count">${likeCount(post)}</span>
+    </button>`;
+  }
+
+  function syncLikes(slug) {
+    const post = getPost(slug);
+    if (!post) return;
+    const liked = !!likeState()[slug];
+    $$(`[data-like="${slug}"]`).forEach((btn) => {
+      btn.classList.toggle("liked", liked);
+      btn.setAttribute("aria-pressed", String(liked));
+      const c = btn.querySelector(".like-count");
+      if (c) c.textContent = likeCount(post);
+      const icon = btn.querySelector(".like-icon");
+      if (icon) icon.innerHTML = liked ? ICON.heartFill : ICON.heart;
+      btn.classList.remove("pop");
+      void btn.offsetWidth;
+      btn.classList.add("pop");
+    });
+    $$(`[data-like-count="${slug}"]`).forEach((el) => { el.textContent = likeCount(post); });
+  }
+
+  function toggleLike(slug) {
+    const state = likeState();
+    if (state[slug]) delete state[slug]; else state[slug] = true;
+    store.set("vox_likes", state);
+    syncLikes(slug);
+  }
+
+  /* ---------------- comments ---------------- */
+  const localComments = () => {
+    const s = store.get("vox_comments", {});
+    return s && typeof s === "object" && !Array.isArray(s) ? s : {};
+  };
+  const getComments = (post) => {
+    const local = localComments()[post.slug];
+    const extra = Array.isArray(local)
+      ? local.filter((c) => c && typeof c === "object" && typeof c.name === "string" && typeof c.text === "string")
+          .slice(-200)
+          .map((c) => {
+            const out = {
+              name: c.name.slice(0, 60),
+              text: c.text.slice(0, 600),
+              date: typeof c.date === "string" ? c.date : "",
+              local: true,
+              owner: !!c.owner,
+            };
+            const pic = safeMediaUrl(c.picture);
+            if (/^https:\/\//i.test(pic)) out.picture = pic;
+            return out;
+          })
+      : [];
+    return (post.comments || []).concat(extra);
+  };
+  const commentCount = (post) => getComments(post).length;
+
+  /* ---------------- UI builders ---------------- */
+  function coverHTML(post, eager = false) {
+    if (hasVideo(post) && post.poster) {
+      return `<div class="cover ${esc(post.cover || "cover-1")} has-poster"><img class="cover-img" src="${esc(post.poster)}" alt="" loading="${eager ? "eager" : "lazy"}" decoding="async" draggable="false"></div>`;
+    }
+    return `<div class="cover ${esc(post.cover || "cover-1")}"><span class="orb"></span><span class="orb two"></span><span class="glyph">${esc(post.glyph || "")}</span></div>`;
+  }
+
+  function creditHTML(post) {
+    const c = post && post.credit;
+    if (!c) return "";
+    const label = c.label || "Preview footage";
+    return `${esc(label)}: <a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a> via ${esc(c.source)} — ${esc(c.license)}.`;
+  }
+
+  function makeVideoEmbed(post) {
+    const slug = esc(post.slug);
+    if (isYouTube(post)) {
+      const c = post.credit || {};
+      return `<figure class="post-video post-video-yt reveal" data-player-box="${slug}">
+        <div class="post-video-frame has-facade">
+          <button class="post-video-facade" type="button" data-play="${slug}" aria-label="Play official trailer: ${esc(post.title)}">
+            <img src="${esc(post.poster || "")}" alt="" loading="eager" decoding="async" draggable="false">
+            <span class="post-video-facade-shade" aria-hidden="true"></span>
+            <span class="post-video-cta">
+              <span class="post-video-play"><span class="play-icon">${ICON.play}</span></span>
+              <span class="post-video-cta-text"><strong>Play official trailer</strong><span>Opens in the cinema player · YouTube</span></span>
+            </span>
+            <span class="post-video-yt-badge">${ICON.video}<span>${esc(c.source || "YouTube")} · Official</span></span>
+          </button>
+        </div>
+        <figcaption class="post-video-foot">
+          <span class="post-video-credit">${creditHTML(post)}</span>
+          <span class="post-video-spec"><a href="${esc(c.url || "#")}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a> · ${fmtTime(post.duration)}</span>
+        </figcaption>
+      </figure>`;
+    }
+    return `<figure class="post-video reveal" data-player-box="${slug}">
+      <div class="post-video-frame">
+        <video class="post-video-el" id="post-video" controls playsinline preload="metadata" poster="${esc(post.poster || "")}" data-video-slug="${slug}" aria-label="Watch ${esc(post.title)}">
+          <source src="${esc(post.video)}" type="video/mp4">
+        </video>
+      </div>
+      <figcaption class="post-video-foot">
+        <span class="post-video-credit">${creditHTML(post)}</span>
+        <span class="post-video-spec">${fmtTime(post.duration)} · 720p MP4</span>
+      </figcaption>
+    </figure>`;
+  }
+
+  function makeCard(post, index = 0) {
+    const slug = esc(post.slug);
+    const hasVid = hasVideo(post);
+    const isYT = isYouTube(post);
+    return `<article class="card reveal" style="--d:${Math.min(index, 5) * 70}ms">
+      <div class="card-media">
+        <a class="card-cover-link" href="post.html?slug=${slug}" aria-label="Open ${esc(post.title)}">
+          ${coverHTML(post)}
+          <span class="tag" data-cat="${esc(post.category)}">${esc(post.category)}</span>
+        </a>
+        ${hasVid
+          ? `<button class="play-btn card-play" type="button" data-play="${slug}" aria-label="Play ${esc(post.title)}"><span class="play-icon">${ICON.play}</span></button>
+             <span class="media-chip${isYT ? " is-yt" : ""}">${ICON.video}<span>${isYT ? "YouTube · " : ""}${fmtTime(post.duration)}</span></span>
+             <div class="card-progress" aria-hidden="true"><div data-bar="${slug}"></div></div>`
+          : `<span class="type-badge">${ICON.pen} Booth note</span>`}
+      </div>
+      <div class="card-body">
+        <div class="card-meta"><span>${fmtDate(post.date)}</span><span class="sep"></span><span>${hasVid ? (isYT ? "Official trailer · " : "Video · ") + fmtTime(post.duration) : readMins(post) + " min read"}</span></div>
+        <h3 class="card-title"><a href="post.html?slug=${slug}">${esc(post.title)}</a></h3>
+        <p class="card-excerpt">${esc(post.excerpt)}</p>
+        <div class="card-foot">
+          <div class="card-actions">
+            ${likeButtonHTML(post)}
+            <a class="comment-link" href="post.html?slug=${slug}#comments-section" aria-label="View comments">${ICON.comment}<span>${commentCount(post)}</span></a>
+          </div>
+          <a class="read-more" href="post.html?slug=${slug}">${hasVid ? "Watch" : "Read"} ${ICON.arrowRight}</a>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  function makeFeatured(post) {
+    const slug = esc(post.slug);
+    return `<article class="featured-card reveal">
+      <div class="featured-cover-wrap">
+        <a class="featured-cover-link" href="post.html?slug=${slug}" aria-label="Open ${esc(post.title)}">
+          ${coverHTML(post)}
+          <span class="tag" data-cat="${esc(post.category)}">${esc(post.category)}</span>
+        </a>
+        <button class="play-btn play-btn-lg featured-play" type="button" data-play="${slug}" aria-label="Play ${esc(post.title)}"><span class="play-icon">${ICON.play}</span></button>
+        <div class="card-progress" aria-hidden="true"><div data-bar="${slug}"></div></div>
+      </div>
+      <div class="featured-body">
+        <span class="featured-label"><span class="dot"></span> Latest drop · ${esc(post.category)}</span>
+        <h2><a href="post.html?slug=${slug}">${esc(post.title)}</a></h2>
+        <p>${esc(post.excerpt)}</p>
+        <div class="meta">
+          <span>${fmtDate(post.date)}</span><span class="sep"></span>
+          <span>${isYouTube(post) ? "Official trailer · " : "Video · "}${fmtTime(post.duration)}</span><span class="sep"></span>
+          <span><span data-like-count="${slug}">${likeCount(post)}</span> likes</span><span class="sep"></span>
+          <span>${commentCount(post)} comments</span>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  /* ---------------- scroll reveal ---------------- */
+  let revealObserver = null;
+  function observeReveals(root = document) {
+    const els = $$(".reveal:not(.in)", root);
+    if (!els.length) return;
+    if (reduceMotion || !("IntersectionObserver" in window)) { els.forEach((el) => el.classList.add("in")); return; }
+    if (!revealObserver) {
+      revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) { entry.target.classList.add("in"); revealObserver.unobserve(entry.target); }
+        });
+      }, { threshold: 0.06, rootMargin: "0px 0px -24px 0px" });
+    }
+    els.forEach((el) => revealObserver.observe(el));
+  }
+
+  /* ---------------- counter animation ---------------- */
+  function initCounters() {
+    const els = $$("[data-count]");
+    if (!els.length) return;
+    const run = (el) => {
+      const target = parseFloat(el.dataset.count) || 0;
+      const dec = parseInt(el.dataset.decimals || "0", 10) || 0;
+      const suffix = el.dataset.suffix || "";
+      if (reduceMotion) { el.textContent = target.toFixed(dec) + suffix; return; }
+      const start = performance.now(), dur = 1500;
+      const tick = (now) => {
+        const p = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - p, 4);
+        el.textContent = (target * eased).toFixed(dec) + suffix;
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    if (!("IntersectionObserver" in window)) { els.forEach(run); return; }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => { if (en.isIntersecting) { run(en.target); io.unobserve(en.target); } });
+    }, { threshold: 0.35 });
+    els.forEach((el) => io.observe(el));
+  }
+
+  /* ---------------- header / footer / ambient ---------------- */
+  function initHeader() {
+    const header = $(".site-header");
+    const onScroll = () => { if (header) header.classList.toggle("scrolled", window.scrollY > 12); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+
+    const pageMap = { home: "home", post: "demos", hire: "hire", about: "about" };
+    const active = pageMap[page];
+    $$(".nav-links a[data-nav]").forEach((a) => { if (a.dataset.nav === active) a.classList.add("active"); });
+
+    const toggle = $(".nav-toggle"), links = $("#nav-links");
+    if (toggle && links) {
+      const close = () => { links.classList.remove("open"); toggle.setAttribute("aria-expanded", "false"); };
+      toggle.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const open = links.classList.toggle("open");
+        toggle.setAttribute("aria-expanded", String(open));
+      });
+      links.addEventListener("click", (e) => { if (e.target.closest("a")) close(); });
+      document.addEventListener("click", (e) => { if (links.classList.contains("open") && !e.target.closest(".nav")) close(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    }
+  }
+
+  function initFooter() {
+    $$("[data-year]").forEach((el) => { el.textContent = new Date().getFullYear(); });
+    $$("[data-email]").forEach((el) => {
+      if (CFG.email) { el.textContent = CFG.email; if (el.tagName === "A") el.href = "mailto:" + CFG.email; }
+    });
+    $$("[data-socials]").forEach((el) => {
+      el.innerHTML = (CFG.socials || []).map((s) =>
+        `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.label)}" title="${esc(s.label)}">${SOCIAL_ICON[s.id] || ICON.mail}</a>`
+      ).join("");
+    });
+  }
+
+  function initAmbient() {
+    const el = document.createElement("div");
+    el.className = "ambient";
+    el.setAttribute("aria-hidden", "true");
+    el.innerHTML = '<span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>';
+    document.body.prepend(el);
+  }
+
+  function initNewsletter() {
+    const form = $("#newsletter-form");
+    if (!form) return;
+    const input = $("#newsletter-email"), note = $("#newsletter-note");
+    form.addEventListener("input", () => { input.classList.remove("invalid"); });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const email = input.value.trim();
+      const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      if (!valid) {
+        note.textContent = "Please enter a valid email address.";
+        note.classList.add("error"); note.classList.remove("success");
+        input.classList.add("invalid"); input.focus();
+        return;
+      }
+      const list = store.get("vox_newsletter", []);
+      const arr = Array.isArray(list) ? list : [];
+      const already = arr.some((s) => s.email.toLowerCase() === email.toLowerCase());
+      if (!already) { arr.push({ email, date: new Date().toISOString() }); store.set("vox_newsletter", arr); }
+      note.textContent = already ? "You're already on the list — nice!" : "You're in! New drops, bloopers and booth notes are on the way.";
+      note.classList.remove("error"); note.classList.add("success");
+      input.classList.remove("invalid"); input.value = "";
+      toast(already ? "You're already subscribed." : "Subscribed — welcome aboard!");
+    });
+  }
+
+  /* ---------------- global clicks ---------------- */
+  function initGlobalClicks() {
+    document.addEventListener("click", (e) => {
+      const likeBtn = e.target.closest("[data-like]");
+      if (likeBtn) { e.preventDefault(); toggleLike(likeBtn.dataset.like); return; }
+
+      const copyLink = e.target.closest("[data-copy-link]");
+      if (copyLink) {
+        e.preventDefault();
+        const url = copyLink.dataset.copyValue || location.href;
+        copyText(url).then((ok) => {
+          if (ok) {
+            toast("Link copied to clipboard.");
+            const span = copyLink.querySelector("span");
+            if (span) { if (!copyLink.dataset.origLabel) copyLink.dataset.origLabel = span.textContent; span.textContent = "Copied!"; clearTimeout(copyLink._t); copyLink._t = setTimeout(() => { span.textContent = copyLink.dataset.origLabel; }, 1800); }
+          } else toast("Couldn't copy automatically — long-press the address bar instead.");
+        });
+        return;
+      }
+
+      const copyEmail = e.target.closest("[data-copy-email]");
+      if (copyEmail) {
+        e.preventDefault();
+        copyText(CFG.email || "").then((ok) => {
+          if (ok) { toast("Email address copied."); flashLabel(copyEmail, "Copied!"); }
+          else toast("Couldn't copy automatically.");
+        });
+      }
+    });
+  }
+
+  /* ---------------- expose ---------------- */
+  window.VoxApp = {
+    POSTS, CFG, $, $$, page, reduceMotion, store, ICON, SOCIAL_ICON,
+    esc, fmtDate, fmtTime, timeAgo, initials, getPost, sortedPosts, readMins,
+    hasVideo, isYouTube, toast, copyText, likeState, likeCount, likeButtonHTML, toggleLike, syncLikes,
+    localComments, getComments, commentCount,
+    coverHTML, creditHTML, makeVideoEmbed, makeCard, makeFeatured,
+    observeReveals, initCounters,
+    ownerName: OWNER_NAME, isOwner, ownerLogin, ownerLogout, isOwnerViaGoogle,
+    googleConfigured, googleClientId, currentUser, currentCommenter, localSignIn,
+    handleGoogleCredential, signOutUser, openSignIn, mountGoogleButton,
+    sanitizeHTML, safeMediaUrl, safeHref,
+    customPosts, allPosts, addCustomPost, deleteCustomPost,
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    initAmbient();
+    initHeader();
+    initFooter();
+    initCounters();
+    initNewsletter();
+    initGlobalClicks();
+    observeReveals(document);
+  });
+})();

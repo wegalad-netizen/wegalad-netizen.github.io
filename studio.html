@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Owner Studio — VOX</title>
+  <meta name="description" content="Restricted owner studio for VOX. Only autoroice dev can publish posts.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
+  <meta name="application-name" content="VOX">
+  <meta name="apple-mobile-web-app-title" content="VOX">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta property="og:site_name" content="VOX">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Owner Studio — VOX">
+  <meta property="og:description" content="Restricted owner studio for VOX. Only autoroice dev can publish posts.">
+  <meta name="twitter:card" content="summary">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/plex-base.css">
+  <link rel="stylesheet" href="css/plex-video.css">
+  <link rel="stylesheet" href="css/studio.css">
+</head>
+<body data-page="studio">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- ================= HEADER ================= -->
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="index.html" aria-label="VOX — home">
+        <img class="brand-logo" src="assets/logo.png" alt="VOX" width="282" height="139">
+        <span class="brand-tag">Owner Studio</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links">
+        <span class="bars"></span>
+      </button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="index.html" data-nav="home">Home</a></li>
+        <li><a href="index.html#demos" data-nav="demos">Demos</a></li>
+        <li><a href="hire.html" data-nav="hire">Hire VOX</a></li>
+        <li><a href="about.html" data-nav="about">About</a></li>
+        <li class="nav-spacer" aria-hidden="true"></li>
+        <li><a class="nav-icon" href="index.html#browse" data-nav-search aria-label="Search demos" title="Search demos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a></li>
+        <li><a href="hire.html#brief" class="nav-cta">Post a project</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= PAGE HERO ================= -->
+    <section class="page-hero studio-hero">
+      <div class="container">
+        <p class="eyebrow hero-anim" style="--ad:0ms"><span class="dot"></span> Owner studio · Restricted access</p>
+        <h1 class="hero-anim" style="--ad:90ms">Publish as <span class="grad">autoroice dev</span>.</h1>
+        <p class="hero-anim" style="--ad:180ms">Only <strong data-owner-name>autoroice dev</strong> can post content on VOX. Unlock the studio to publish new demos and notes, or to reply in comment threads.</p>
+      </div>
+    </section>
+
+    <!-- ================= STUDIO ================= -->
+    <section class="section" id="studio">
+      <div class="container studio-wrap">
+
+        <!-- Sign-in gate (shown when signed out) -->
+        <div class="studio-gate form-card reveal" id="owner-gate" hidden>
+          <p class="kicker">Owner sign-in</p>
+          <h2>Unlock the studio</h2>
+          <p class="studio-lead">Only <strong data-owner-name>autoroice dev</strong> can publish posts on VOX. Sign in with the owner’s Google account (when configured) or enter the owner passphrase. Comments are open to anyone signed in with Google.</p>
+          <div class="google-slot" id="owner-google-slot"></div>
+          <p class="form-hint" id="owner-google-hint" aria-live="polite" hidden></p>
+          <button class="btn btn-ghost btn-sm" type="button" id="owner-google-signout" hidden>Sign out of Google</button>
+          <div class="auth-divider"><span>or use the owner passphrase</span></div>
+          <form id="owner-login-form" novalidate>
+            <div class="field">
+              <label for="owner-passphrase">Owner passphrase</label>
+              <input id="owner-passphrase" name="passphrase" type="password" autocomplete="current-password" maxlength="200" placeholder="Enter passphrase" required>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary btn-lg" type="submit">Unlock studio</button>
+              <span class="form-hint" id="owner-login-hint" aria-live="polite"></span>
+            </div>
+          </form>
+          <p class="studio-note">Sessions last 12 hours on this device and can be ended at any time. This browser-side gate is not server-side authentication — see the README for production options.</p>
+        </div>
+
+        <!-- Owner panel (shown when signed in) -->
+        <div id="studio-panel" hidden>
+          <div class="owner-bar reveal">
+            <span class="avatar" data-owner-initials>AD</span>
+            <div class="owner-bar-id"><strong data-owner-name>autoroice dev</strong><span>Owner · signed in</span></div>
+            <div class="owner-bar-actions">
+              <a class="btn btn-ghost btn-sm" href="index.html">View site</a>
+              <button class="btn btn-ghost btn-sm" type="button" id="owner-logout">Sign out</button>
+            </div>
+          </div>
+
+          <div class="studio-grid">
+            <form class="form-card reveal" id="post-form" novalidate>
+              <p class="kicker">New post</p>
+              <h2>Publish content</h2>
+              <div class="form-grid">
+                <div class="field field-full">
+                  <label for="post-title">Title</label>
+                  <input id="post-title" name="title" type="text" maxlength="120" placeholder="e.g. Studio Diary — A Week of Pickups" required>
+                </div>
+                <div class="field">
+                  <label for="post-category">Category</label>
+                  <select id="post-category" name="category">
+                    <option>Commercial</option>
+                    <option>K-Drama</option>
+                    <option>Character</option>
+                    <option>Narration</option>
+                    <option>Audio Drama</option>
+                    <option>Updates</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="post-duration">Video duration (seconds) <span class="optional">optional</span></label>
+                  <input id="post-duration" name="duration" type="number" min="1" max="86400" inputmode="numeric" placeholder="e.g. 45">
+                </div>
+                <div class="field field-full">
+                  <label for="post-excerpt">Excerpt</label>
+                  <textarea id="post-excerpt" name="excerpt" rows="2" maxlength="400" placeholder="One or two lines shown on cards and the billboard…" required></textarea>
+                </div>
+                <div class="field field-full">
+                  <label for="post-content">Content</label>
+                  <textarea id="post-content" name="content" rows="8" maxlength="40000" placeholder="<p>Write your post here…</p>" required></textarea>
+                  <small class="field-hint">Basic HTML is allowed: p, h2, h3, ul, ol, li, strong, em, blockquote and links. Everything else is stripped.</small>
+                </div>
+                <div class="field field-full">
+                  <label for="post-video">Video URL <span class="optional">optional</span></label>
+                  <input id="post-video" name="video" type="text" maxlength="500" placeholder="video/my-clip.mp4 or https://…">
+                  <small class="field-hint">MP4 path relative to the site (no “..”) or an https:// URL. Leave empty for a text post.</small>
+                </div>
+                <div class="field">
+                  <label for="post-poster">Poster image URL <span class="optional">optional</span></label>
+                  <input id="post-poster" name="poster" type="text" maxlength="500" placeholder="video/my-clip.jpg">
+                </div>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary btn-lg" type="submit">Publish post</button>
+                <span class="form-hint" id="post-hint" aria-live="polite"></span>
+              </div>
+            </form>
+
+            <aside class="studio-side">
+              <div class="side-card reveal">
+                <h3>How publishing works</h3>
+                <p>Posts you publish here are saved in this browser’s <code>localStorage</code> and appear immediately on the home page and post pages. Other visitors won’t see them until you add them to <code>js/posts.js</code> or connect a backend.</p>
+                <p class="studio-note">Signed in as <strong data-owner-name>autoroice dev</strong>. Sign out when you’re done on a shared device.</p>
+              </div>
+              <div class="side-card reveal" style="--d:80ms">
+                <h3>Your local posts</h3>
+                <p class="saved-empty" id="studio-posts-empty">Nothing published from this browser yet.</p>
+                <ul class="studio-post-list" id="studio-posts"></ul>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="index.html" aria-label="VOX — home">
+            <img class="brand-logo" src="assets/logo.png" alt="VOX" width="282" height="139">
+          </a>
+          <p>A voice-over team for commercials, characters, K-Drama promos, narration and audio drama. Fresh video demos weekly — and a seat for you in the comments.</p>
+        </div>
+        <div class="footer-col">
+          <h3>Explore</h3>
+          <ul>
+            <li><a href="index.html#demos">Demos &amp; notes</a></li>
+            <li><a href="index.html#services">What we voice</a></li>
+            <li><a href="index.html#community">Community wall</a></li>
+            <li><a href="about.html">About VOX</a></li>
+            <li><a href="studio.html?login=1">Owner studio</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>For clients</h3>
+          <ul>
+            <li><a href="hire.html#brief">Post a project</a></li>
+            <li><a href="hire.html#rates">Rate estimator</a></li>
+            <li><a href="hire.html#faq">FAQ</a></li>
+            <li><a href="about.html#contact">Contact VOX</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> VOX. All rights reserved.</span>
+        <div class="socials" data-socials></div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/posts.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/studio.js"></script>
+</body>
+</html>

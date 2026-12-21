@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VOX — Voice-Over Team | Stream Commercials, Characters, K-Drama &amp; Stories</title>
+  <meta name="description" content="Stream video demos from VOX — a voice-over team for commercials, characters, K-Drama promos, narration and audio drama. Press play, join the conversation, or post a project for a custom read.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
+  <meta name="application-name" content="VOX">
+  <meta name="apple-mobile-web-app-title" content="VOX">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta property="og:site_name" content="VOX">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="VOX — Voice-Over Team | Stream Commercials, Characters, K-Drama &amp; Stories">
+  <meta property="og:description" content="Stream video demos from VOX — a voice-over team for commercials, characters, K-Drama promos, narration and audio drama. Press play, join the conversation, or post a project for a custom read.">
+  <meta name="twitter:card" content="summary">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/plex-base.css">
+  <link rel="stylesheet" href="css/plex-video.css">
+  <link rel="stylesheet" href="css/plex-home.css">
+</head>
+<body data-page="home">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- ================= HEADER ================= -->
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="index.html" aria-label="VOX — home">
+        <img class="brand-logo" src="assets/logo.png" alt="VOX" width="282" height="139">
+        <span class="brand-tag">Voice Team</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links">
+        <span class="bars"></span>
+      </button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="index.html" data-nav="home">Home</a></li>
+        <li><a href="index.html#demos" data-nav="demos">Demos</a></li>
+        <li><a href="hire.html" data-nav="hire">Hire VOX</a></li>
+        <li><a href="about.html" data-nav="about">About</a></li>
+        <li class="nav-spacer" aria-hidden="true"></li>
+        <li><a class="nav-icon" href="index.html#browse" data-nav-search aria-label="Search demos" title="Search demos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a></li>
+        <li><a href="hire.html#brief" class="nav-cta">Post a project</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= BILLBOARD ================= -->
+    <section class="billboard" id="billboard" aria-label="Featured demos">
+      <div class="billboard-bgs" id="billboard-bgs" aria-hidden="true"></div>
+      <div class="billboard-shade" aria-hidden="true"></div>
+      <div class="container billboard-inner">
+        <div class="billboard-slides" id="billboard-slides"></div>
+        <div class="billboard-bar">
+          <div class="billboard-dots" id="billboard-dots" role="tablist" aria-label="Featured demos"></div>
+          <div class="billboard-arrows">
+            <button class="bb-arrow" type="button" id="bb-prev" aria-label="Previous featured demo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <button class="bb-arrow" type="button" id="bb-next" aria-label="Next featured demo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ROWS ================= -->
+    <section class="rows-section" id="demos" aria-label="Featured collections">
+      <div class="container" id="rows"></div>
+    </section>
+
+    <!-- ================= BROWSE ALL ================= -->
+    <section class="section" id="browse">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="kicker">Explore the library</p>
+            <h2>All demos, notes &amp; booth stories</h2>
+            <p>Press play on any demo, leave a comment, and tell us what you think. Filter by lane or search for something specific.</p>
+          </div>
+          <span class="count-pill" id="post-count">Loading…</span>
+        </div>
+        <div class="controls reveal">
+          <div class="chips" id="category-chips" role="group" aria-label="Filter by category"></div>
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input class="search-input" id="post-search" type="search" placeholder="Search clips, characters, notes…" aria-label="Search posts" autocomplete="off">
+          </div>
+        </div>
+        <div class="posts-grid" id="posts-grid"></div>
+      </div>
+    </section>
+
+    <!-- ================= SERVICES ================= -->
+    <section class="section" id="services">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="kicker">What we voice</p>
+            <h2>Many voices, plenty of lanes</h2>
+            <p>From a 15-second social spot to a full cast of characters — our voice artists record it clean, edit it, and deliver it ready to drop in.</p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="hire.html#brief">Start a project
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+        </div>
+        <div class="services-grid">
+          <article class="service-card reveal" style="--d:0ms">
+            <span class="service-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l4 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M14 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/></svg></span>
+            <h3>Commercials &amp; brand spots</h3>
+            <p>Confident, warm or high-energy reads for radio, social ads, explainers and brand anthems.</p>
+            <ul class="mini-tags"><li>Radio</li><li>Social ads</li><li>Explainers</li><li>TV</li></ul>
+          </article>
+          <article class="service-card reveal" style="--d:80ms">
+            <span class="service-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z"/></svg></span>
+            <h3>Characters &amp; animation</h3>
+            <p>Sidekicks, villains, narrators and creatures — built from backstory, not just a funny accent.</p>
+            <ul class="mini-tags"><li>Animation</li><li>Video games</li><li>D&amp;D actual plays</li></ul>
+          </article>
+          <article class="service-card reveal" style="--d:160ms">
+            <span class="service-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+            <h3>Narration &amp; audiobooks</h3>
+            <p>Intimate, steady narration for fiction and non-fiction — paced for the ear and edited to ACX-style specs.</p>
+            <ul class="mini-tags"><li>Audiobooks</li><li>Documentary</li><li>YouTube</li></ul>
+          </article>
+          <article class="service-card reveal" style="--d:240ms">
+            <span class="service-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></span>
+            <h3>Audio drama &amp; podcasts</h3>
+            <p>Atmospheric scenes, multi-character reads and punchy podcast intros that hook listeners in seconds.</p>
+            <ul class="mini-tags"><li>Audio drama</li><li>Trailers</li><li>Podcast intros</li></ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ABOUT STRIP ================= -->
+    <section class="section">
+      <div class="container">
+        <div class="about-strip reveal">
+          <div>
+            <div class="about-logo">
+              <img src="assets/logo.png" alt="VOX logo" width="282" height="139">
+            </div>
+            <h2>Hi, we’re VOX.</h2>
+            <p class="about-role">Voice-over team · storytellers · professional noise-makers</p>
+            <div class="hero-stats">
+              <div class="stat"><strong><span data-count="120" data-suffix="+">120+</span></strong><span>Projects voiced</span></div>
+              <div class="stat"><strong><span data-count="45" data-suffix="+">45+</span></strong><span>Characters in the bag</span></div>
+              <div class="stat"><strong><span data-count="6" data-suffix=" yrs">6 yrs</span></strong><span>Behind the mic</span></div>
+            </div>
+          </div>
+          <div>
+            <p>We believe a great voice doesn’t just read words — it makes you <em>see</em> the scene. That’s the standard our team brings to every script, whether it’s a ten-second promo or a chapter of a novel.</p>
+            <p>When we’re not recording, we’re sharing new demos, bloopers and process notes right here — and we love hearing what listeners think. This site is our booth, our notebook and our community rolled into one.</p>
+            <div class="hero-actions">
+              <a class="btn btn-ghost btn-sm" href="about.html">More about us</a>
+              <a class="btn btn-primary btn-sm" href="hire.html">Hire VOX
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= COMMUNITY WALL ================= -->
+    <section class="section" id="community">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="kicker">From the community</p>
+            <h2>What listeners are saying</h2>
+            <p>Every clip has a comment thread. Drop yours on any post — the freshest ones show up here.</p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="#browse">Pick a clip to comment on
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+        </div>
+        <div class="wall-grid" id="community-wall"></div>
+      </div>
+    </section>
+
+    <!-- ================= CTA BANNER ================= -->
+    <section class="section cta-section">
+      <div class="container">
+        <div class="cta-banner reveal">
+          <div>
+            <p class="kicker">Got a script ready?</p>
+            <h2>Let’s hear it out loud.</h2>
+            <p>Post a brief and get a custom read, a clear quote and studio-quality audio — usually within two business days.</p>
+          </div>
+          <div class="cta-actions">
+            <a class="btn btn-primary btn-lg" href="hire.html#brief">Post a project
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="hire.html#rates">Estimate a rate</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= NEWSLETTER ================= -->
+    <section class="section" id="newsletter">
+      <div class="container">
+        <div class="newsletter reveal">
+          <div>
+            <p class="kicker">Stay in the loop</p>
+            <h2>New reels, bloopers &amp; booth notes — straight to your inbox.</h2>
+            <p>One short email when something new drops. No spam, unsubscribe anytime.</p>
+          </div>
+          <div>
+            <form class="newsletter-form" id="newsletter-form" novalidate>
+              <label class="sr-only" for="newsletter-email">Email address</label>
+              <input id="newsletter-email" type="email" placeholder="you@example.com" autocomplete="email" required>
+              <button type="submit">Notify me</button>
+            </form>
+            <p class="form-note" id="newsletter-note">Join listeners, creators and casting folks.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="index.html" aria-label="VOX — home">
+            <img class="brand-logo" src="assets/logo.png" alt="VOX" width="282" height="139">
+          </a>
+          <p>A voice-over team for commercials, characters, K-Drama promos, narration and audio drama. Fresh video demos weekly — and a seat for you in the comments.</p>
+        </div>
+        <div class="footer-col">
+          <h3>Explore</h3>
+          <ul>
+            <li><a href="index.html#demos">Demos &amp; notes</a></li>
+            <li><a href="index.html#services">What we voice</a></li>
+            <li><a href="index.html#community">Community wall</a></li>
+            <li><a href="about.html">About VOX</a></li>
+            <li><a href="studio.html?login=1">Owner studio</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>For clients</h3>
+          <ul>
+            <li><a href="hire.html#brief">Post a project</a></li>
+            <li><a href="hire.html#rates">Rate estimator</a></li>
+            <li><a href="hire.html#faq">FAQ</a></li>
+            <li><a href="about.html#contact">Contact VOX</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> VOX. All rights reserved.</span>
+        <div class="socials" data-socials></div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/posts.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/video.js"></script>
+  <script src="js/home.js"></script>
+</body>
+</html>

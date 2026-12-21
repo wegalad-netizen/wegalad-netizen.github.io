@@ -1,0 +1,267 @@
+/* VOX — single post page: player, TOC, comments, share, related */
+(function () {
+  "use strict";
+  const A = window.VoxApp;
+  const {
+    $, $$, esc, fmtDate, fmtTime, timeAgo, initials, getPost, sortedPosts, readMins,
+    getComments, localComments, store, likeButtonHTML, coverHTML, makeVideoEmbed, makeCard,
+    hasVideo, isYouTube, observeReveals, toast, ICON,
+    isOwner, ownerName, ownerLogout, sanitizeHTML, safeMediaUrl,
+    currentCommenter, signOutUser, mountGoogleButton,
+  } = A;
+
+  function initComments(post) {
+    const listEl = $("#comment-list"), form = $("#comment-form"), countEl = $("#comment-count"), hint = $("#comment-hint");
+    if (!listEl || !form) return;
+    const textEl = $("#comment-text"), identityEl = $("#comment-identity");
+    const signinEl = $("#comment-signin"), googleSlot = $("#comment-google-slot");
+
+    function isOwnerComment(c) {
+      return !!(c && c.owner);
+    }
+
+    function avatarHTML(name, picture, extraClass) {
+      const pic = safeMediaUrl(picture || "");
+      const inner = /^https:\/\//i.test(pic)
+        ? `<img class="avatar-img" src="${esc(pic)}" alt="" referrerpolicy="no-referrer" loading="lazy">`
+        : esc(initials(name));
+      return `<span class="avatar${extraClass ? " " + extraClass : ""}">${inner}</span>`;
+    }
+
+    function syncAuthUI() {
+      const who = currentCommenter();
+      const signedIn = !!who;
+      form.hidden = !signedIn;
+      if (signinEl) signinEl.hidden = signedIn;
+      if (identityEl && who) {
+        const isOwnerIdentity = !!who.owner;
+        const label = isOwnerIdentity ? "Owner · posting with owner badge" : "Signed in";
+        identityEl.innerHTML = `
+          ${avatarHTML(who.name, who.picture, isOwnerIdentity ? "avatar-owner" : "")}
+          <div><strong>${esc(who.name)}</strong><span>${esc(label)}</span></div>
+          <button class="identity-signout" type="button" id="comment-signout">Sign out</button>`;
+      }
+    }
+
+    function render() {
+      const items = getComments(post).slice().sort((a, b) => new Date(b.date) - new Date(a.date));
+      const label = items.length + (items.length === 1 ? " comment" : " comments");
+      if (countEl) countEl.textContent = label;
+      const mc = $("#meta-comments"); if (mc) mc.textContent = label;
+      const quick = $(".post-actions .pill-link[href='#comments-section'] span"); if (quick) quick.textContent = label;
+      listEl.innerHTML = items.map((c) => {
+        const ownerComment = isOwnerComment(c);
+        const badge = ownerComment
+          ? '<span class="owner-badge">Owner</span>'
+          : (c.local ? '<span class="you-badge">You</span>' : "");
+        return `
+        <li class="comment${c.local ? " comment-local" : ""}${ownerComment ? " comment-owner" : ""}">
+          ${avatarHTML(c.name, c.picture, ownerComment ? "avatar-owner" : "")}
+          <div class="comment-main">
+            <div class="comment-meta">
+              <strong>${esc(c.name)}</strong>${badge}
+              <span class="sep"></span><time datetime="${esc(c.date)}">${timeAgo(c.date)}</time>
+            </div>
+            <p>${esc(c.text)}</p>
+          </div>
+        </li>`;
+      }).join("");
+    }
+    render();
+    syncAuthUI();
+    if (googleSlot) mountGoogleButton(googleSlot);
+
+    window.addEventListener("vox:auth-change", syncAuthUI);
+    window.addEventListener("vox:owner-change", syncAuthUI);
+    window.addEventListener("storage", (e) => {
+      if (e.key === "vox_user_session" || e.key === "vox_owner_session") syncAuthUI();
+    });
+
+    if (identityEl) {
+      identityEl.addEventListener("click", (e) => {
+        if (!e.target.closest("#comment-signout")) return;
+        ownerLogout();
+        signOutUser();
+        syncAuthUI();
+        toast("Signed out.");
+      });
+    }
+
+    form.addEventListener("input", (e) => {
+      if (e.target.classList) e.target.classList.remove("invalid");
+      if (hint && hint.classList.contains("error")) hint.classList.remove("error");
+    });
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const who = currentCommenter();
+      if (!who) {
+        syncAuthUI();
+        if (hint) { hint.textContent = "Sign in with Google to post a comment."; hint.classList.add("error"); hint.classList.remove("ok"); }
+        toast("Sign in with Google to post a comment.");
+        return;
+      }
+      const text = textEl.value.trim();
+      let err = "";
+      if (text.length < 2) err = "Please write a comment first.";
+      else if (text.length > 600) err = "Comments are limited to 600 characters.";
+      if (err) {
+        if (hint) { hint.textContent = err; hint.classList.add("error"); hint.classList.remove("ok"); }
+        textEl.classList.add("invalid");
+        textEl.focus();
+        return;
+      }
+      const isOwnerPost = !!who.owner;
+      const name = isOwnerPost ? ownerName : who.name.slice(0, 60);
+      const all = localComments();
+      const list = Array.isArray(all[post.slug]) ? all[post.slug] : [];
+      const entry = { name, text, date: new Date().toISOString(), local: true, owner: isOwnerPost };
+      const pic = safeMediaUrl(who.picture || "");
+      if (/^https:\/\//i.test(pic)) entry.picture = pic;
+      list.push(entry);
+      all[post.slug] = list.slice(-200);
+      if (!store.set("vox_comments", all)) {
+        if (hint) { hint.textContent = "Could not save your comment in this browser."; hint.classList.add("error"); hint.classList.remove("ok"); }
+        return;
+      }
+      textEl.value = "";
+      render();
+      if (hint) {
+        hint.textContent = isOwnerPost ? "Comment posted as " + ownerName + "." : "Thanks! Your comment is live below.";
+        hint.classList.remove("error");
+        hint.classList.add("ok");
+      }
+      const first = listEl.firstElementChild;
+      if (first) {
+        first.classList.add("fresh");
+        first.scrollIntoView({ behavior: A.reduceMotion ? "auto" : "smooth", block: "nearest" });
+      }
+      toast(isOwnerPost ? "Comment posted as " + ownerName + "." : "Comment posted — thanks for joining in!");
+    });
+  }
+
+  function initTocSpy() {
+    const links = $$("#toc a");
+    if (!links.length) return;
+    links[0].classList.add("active");
+    if (!("IntersectionObserver" in window)) return;
+    const map = new Map(links.map((a) => [a.dataset.toc, a]));
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting) {
+          links.forEach((l) => l.classList.remove("active"));
+          const a = map.get(en.target.id);
+          if (a) a.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-100px 0px -62% 0px", threshold: 0 });
+    map.forEach((a, id) => { const h = document.getElementById(id); if (h) io.observe(h); });
+  }
+
+  function initReadingProgress() {
+    const bar = $("#reading-progress");
+    if (!bar) return;
+    const update = () => {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      const pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+      bar.style.width = pct + "%";
+    };
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+  }
+
+  function initPostPage() {
+    const params = new URLSearchParams(location.search);
+    const post = getPost(params.get("slug")) || sortedPosts()[0];
+    const headEl = $("#post-head"), coverEl = $("#post-cover"), playerEl = $("#post-player");
+    const contentEl = $("#post-content"), sidebarEl = $("#post-sidebar"), relatedEl = $("#related-grid");
+    if (!post || !headEl || !contentEl) return;
+
+    document.title = post.title + " — VOX";
+    const metaDesc = $('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute("content", post.excerpt);
+
+    const totalComments = getComments(post).length;
+    const isVideoPost = hasVideo(post);
+    const metaType = isVideoPost
+      ? (isYouTube(post) ? "Official trailer · " : "Video demo · ") + fmtTime(post.duration)
+      : readMins(post) + " min read";
+    const authorLabel = post.custom ? ownerName : "VOX";
+    const authorInitials = post.custom ? initials(ownerName) : "VX";
+    headEl.innerHTML = `
+      <span class="tag tag-static" data-cat="${esc(post.category)}">${esc(post.category)}</span>
+      <h1 class="post-title">${esc(post.title)}</h1>
+      <p class="post-excerpt">${esc(post.excerpt)}</p>
+      <div class="post-meta">
+        <span class="author-chip"><span class="mini-avatar">${esc(authorInitials)}</span> ${esc(authorLabel)}</span>
+        <span class="sep"></span><span>${fmtDate(post.date)}</span>
+        <span class="sep"></span><span>${metaType}</span>
+        <span class="sep"></span><span id="meta-comments">${totalComments} comments</span>
+      </div>`;
+    if (coverEl) {
+      coverEl.innerHTML = isVideoPost ? "" : coverHTML(post);
+      coverEl.hidden = isVideoPost;
+    }
+    playerEl.innerHTML = isVideoPost ? makeVideoEmbed(post) : "";
+    contentEl.innerHTML = post.custom ? sanitizeHTML(post.content) : post.content;
+
+    // Build table of contents from H2s
+    const headings = $$("h2", contentEl);
+    headings.forEach((h, i) => { h.id = "section-" + (i + 1); });
+
+    sidebarEl.innerHTML = `
+      ${headings.length ? `<nav class="side-card" aria-label="On this page">
+        <h3>On this page</h3>
+        <ul class="toc" id="toc">${headings.map((h, i) => `<li><a href="#section-${i + 1}" data-toc="section-${i + 1}">${esc(h.textContent)}</a></li>`).join("")}</ul>
+      </nav>` : ""}
+      <div class="side-card">
+        <h3>Share this</h3>
+        <div class="share-row">
+          <button class="share-btn" data-copy-link type="button">${ICON.copy}<span>Copy</span></button>
+          <a class="share-btn" data-share="whatsapp" target="_blank" rel="noopener noreferrer">${ICON.whatsapp}<span>WhatsApp</span></a>
+          <a class="share-btn" data-share="x" target="_blank" rel="noopener noreferrer">${ICON.x}<span>Post</span></a>
+        </div>
+      </div>
+      <div class="side-card side-cta">
+        <h3>Need a voice like this?</h3>
+        <p>Custom reads in studio quality, delivered in as little as 24 hours.</p>
+        <a class="btn btn-primary btn-sm" href="hire.html#brief">Post a project ${ICON.arrowRight}</a>
+      </div>`;
+
+    // Quick action row under the cover / player
+    const actionsEl = document.createElement("div");
+    actionsEl.className = "post-actions";
+    actionsEl.innerHTML = `
+      ${likeButtonHTML(post, "like-btn-lg")}
+      <a class="pill-link" href="#comments-section">${ICON.comment}<span>${totalComments} comments</span></a>
+      <button class="pill-link" type="button" data-copy-link>${ICON.copy}<span>Copy link</span></button>`;
+    (isVideoPost ? playerEl : coverEl).insertAdjacentElement("afterend", actionsEl);
+
+    // Share links
+    const url = location.href;
+    const wa = $('[data-share="whatsapp"]', sidebarEl);
+    if (wa) wa.href = "https://wa.me/?text=" + encodeURIComponent(post.title + " — " + url);
+    const xs = $('[data-share="x"]', sidebarEl);
+    if (xs) xs.href = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(post.title) + "&url=" + encodeURIComponent(url);
+
+    // Related posts (same category first)
+    if (relatedEl) {
+      const others = sortedPosts().filter((p) => p.slug !== post.slug);
+      const related = others
+        .slice()
+        .sort((a, b) => (Number(b.category === post.category)) - (Number(a.category === post.category)))
+        .slice(0, 3);
+      relatedEl.innerHTML = related.map((p, i) => makeCard(p, i)).join("");
+    }
+
+    initComments(post);
+    initTocSpy();
+    initReadingProgress();
+    observeReveals(document);
+    if (A.video) A.video.sync();
+  }
+
+  document.addEventListener("DOMContentLoaded", initPostPage);
+})();

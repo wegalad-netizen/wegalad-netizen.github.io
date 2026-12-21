@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo — VOX Voice-Over Team</title>
+  <meta name="description" content="Watch a VOX video demo, read the story behind the read, and join the conversation in the comments.">
+  <meta name="theme-color" content="#0b0b0b">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
+  <meta name="application-name" content="VOX">
+  <meta name="apple-mobile-web-app-title" content="VOX">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta property="og:site_name" content="VOX">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Demo — VOX Voice-Over Team">
+  <meta property="og:description" content="Watch a VOX video demo, read the story behind the read, and join the conversation in the comments.">
+  <meta name="twitter:card" content="summary">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/plex-base.css">
+  <link rel="stylesheet" href="css/plex-video.css">
+</head>
+<body data-page="post">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="reading-progress" id="reading-progress" aria-hidden="true"></div>
+
+  <!-- ================= HEADER ================= -->
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="index.html" aria-label="VOX — home">
+        <img class="brand-logo" src="assets/logo.png" alt="VOX" width="282" height="139">
+        <span class="brand-tag">Voice Team</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links">
+        <span class="bars"></span>
+      </button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="index.html" data-nav="home">Home</a></li>
+        <li><a href="index.html#demos" data-nav="demos">Demos</a></li>
+        <li><a href="hire.html" data-nav="hire">Hire VOX</a></li>
+        <li><a href="about.html" data-nav="about">About</a></li>
+        <li class="nav-spacer" aria-hidden="true"></li>
+        <li><a class="nav-icon" href="index.html#browse" data-nav-search aria-label="Search demos" title="Search demos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a></li>
+        <li><a href="hire.html#brief" class="nav-cta">Post a project</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="post-hero">
+      <div class="container">
+        <a class="back-link" href="index.html#demos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+          Back to all demos
+        </a>
+        <div class="post-hero-inner" id="post-head"></div>
+        <div class="post-cover" id="post-cover"></div>
+        <div id="post-player"></div>
+      </div>
+    </section>
+
+    <div class="container post-layout">
+      <article class="post-content" id="post-content">
+        <p>Loading this post…</p>
+      </article>
+      <aside class="post-sidebar" id="post-sidebar" aria-label="Post sidebar"></aside>
+    </div>
+
+    <!-- ================= COMMENTS ================= -->
+    <section class="section comments-section" id="comments-section">
+      <div class="container">
+        <div class="comments-wrap">
+          <div class="comments-head">
+            <p class="kicker">Join the conversation</p>
+            <h2>What did you hear? <span class="count-pill" id="comment-count">0 comments</span></h2>
+            <p>Share what stood out, ask a question, or leave feedback on the read. Sign in with Google to post — your comment appears instantly.</p>
+          </div>
+          <div class="comment-signin" id="comment-signin">
+            <div class="comment-signin-copy">
+              <strong>Sign in to comment</strong>
+              <p>Anyone can browse VOX. To post a comment, sign in with Google so your name shows up on your note.</p>
+            </div>
+            <div class="google-slot" id="comment-google-slot"></div>
+          </div>
+          <form class="comment-form" id="comment-form" novalidate hidden>
+            <div class="comment-identity" id="comment-identity"></div>
+            <div class="field">
+              <label for="comment-text">Your comment</label>
+              <textarea id="comment-text" name="text" rows="3" maxlength="600" placeholder="I loved the pause before…" required></textarea>
+            </div>
+            <div class="comment-form-foot">
+              <span class="form-hint" id="comment-hint" aria-live="polite">Be kind and constructive. Comments are saved in this browser.</span>
+              <button class="btn btn-primary" type="submit">Post comment</button>
+            </div>
+          </form>
+          <ul class="comment-list" id="comment-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RELATED ================= -->
+    <section class="section related" id="related">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <p class="kicker">Keep exploring</p>
+            <h2>More from the booth</h2>
+            <p>Another clip, another character, another story.</p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="index.html#demos">View all demos
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+        </div>
+        <div class="posts-grid" id="related-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="index.html" aria-label="VOX — home">
+            <img class="brand-logo" src="assets/logo.png" alt="VOX" width="282" height="139">
+          </a>
+          <p>A voice-over team for commercials, characters, K-Drama promos, narration and audio drama. Fresh video demos weekly — and a seat for you in the comments.</p>
+        </div>
+        <div class="footer-col">
+          <h3>Explore</h3>
+          <ul>
+            <li><a href="index.html#demos">Demos &amp; notes</a></li>
+            <li><a href="index.html#services">What we voice</a></li>
+            <li><a href="index.html#community">Community wall</a></li>
+            <li><a href="about.html">About VOX</a></li>
+            <li><a href="studio.html?login=1">Owner studio</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>For clients</h3>
+          <ul>
+            <li><a href="hire.html#brief">Post a project</a></li>
+            <li><a href="hire.html#rates">Rate estimator</a></li>
+            <li><a href="hire.html#faq">FAQ</a></li>
+            <li><a href="about.html#contact">Contact VOX</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> VOX. All rights reserved.</span>
+        <div class="socials" data-socials></div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/posts.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/video.js"></script>
+  <script src="js/post.js"></script>
+</body>
+</html>
