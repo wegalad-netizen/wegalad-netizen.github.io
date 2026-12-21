@@ -46,15 +46,16 @@ All video posts share one cinema overlay (`#video-modal`) with custom play/pause
 
 ### Set up Google sign-in
 
-Out of the box `google.clientId` in `js/config.js` is empty, so clicking “Continue with Google” opens a sign-in dialog that asks for a display name and email (stored only in the browser session) so commenting works locally and on `file://`. These local fallback accounts can never unlock the owner studio.
+Google sign-in is **configured** — `google.clientId` in `js/config.js` holds the site's OAuth 2.0 Web client ID (`206295208542-05faau9oce0bst9tg37q1b1t0vv0j1bs.apps.googleusercontent.com`), so visitors see Google's official “Continue with Google” button and sign in with their real Google account. If the client ID is ever cleared, the site falls back to a sign-in dialog that asks for a display name and email (stored only in the browser session) so commenting still works locally and on `file://`. Local fallback accounts can never unlock the owner studio.
 
-To enable real Google sign-in:
+To create or replace the OAuth client ID:
 
 1. Open the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → **Create credentials → OAuth client ID → Web application**.
-2. Add your site's origins under **Authorized JavaScript origins** (for example `http://localhost:8099` for local preview, `https://voxwebsite.pages.dev` for the Cloudflare Pages site and `https://wegalad-netizen.github.io` for the GitHub Pages mirror — no trailing slash, no wildcards). Google sign-in needs an `http(s)` origin, so it will not work from `file://`.
+2. Add your site's origins under **Authorized JavaScript origins** (`https://voxwebsite.pages.dev` for the Cloudflare Pages site, `https://wegalad-netizen.github.io` for the GitHub Pages mirror, and optionally `http://localhost:8099` for local preview — no trailing slash, no wildcards). Google sign-in needs an `http(s)` origin, so it will not work from `file://`.
 3. Copy the client ID (it ends in `.apps.googleusercontent.com`) into `google.clientId` in `js/config.js`.
 4. Optionally set `owner.email` to the owner's Google email. That account will then unlock `studio.html` and post owner-badged comments without the passphrase. (Only real, email-verified Google accounts are accepted for this — local fallback accounts are excluded.)
-5. Reload the site. The name-and-email dialog disappears and Google's official button renders instead.
+5. Set the OAuth consent screen's publishing status to **In production** so any visitor can sign in (in “Testing”, only listed test users can).
+6. Reload the site. Google's official button renders and the name-and-email dialog is not used.
 
 The redirect/popup flow uses Google Identity Services (`https://accounts.google.com/gsi/client`), loaded only when a client ID is configured. The returned ID token is decoded locally to read the name, email, picture and expiry; its `iss`, `aud` and `exp` claims are checked before a session is created. For production-grade verification, send the credential to a backend and validate it with Google's token-info endpoint or client library.
 
@@ -191,7 +192,7 @@ The magnifier in the header jumps to the browse section and focuses the search b
 - **Email:** `hello@voxvoice.example` in `js/config.js` and the static `mailto:` fallback links in `hire.html` / `about.html`
 - **Social links:** placeholder URLs in `js/config.js`
 - **Owner passphrase:** default `autoroice-vox-2026` (hash in `js/config.js`) — change it before sharing the site, and replace the browser-side gate with server-side auth if real security is needed
-- **Google sign-in:** `google.clientId` in `js/config.js` is empty (local name-and-email sign-in) — add a real Google OAuth Web client ID and authorized origins to enable actual Google accounts for commenting (see “Set up Google sign-in”)
+- **Google sign-in:** `google.clientId` in `js/config.js` holds the live OAuth Web client ID, so real Google accounts are used for commenting (make sure `https://voxwebsite.pages.dev` and `https://wegalad-netizen.github.io` are listed under Authorized JavaScript origins in Google Cloud Console); see “Set up Google sign-in”
 - **Comments:** seed comments in `js/posts.js` are sample community feedback; new comments require Google sign-in (or the owner passphrase) and are stored in the visitor's browser only
 - **Demos:** five Mixkit stock clips (silent B-roll) in `video/` and four official K-Drama YouTube trailers (third-party promo footage)
 - **Stats:** `120+` projects, `45+` characters, `6 yrs` on the home page (also `data-count` attributes)

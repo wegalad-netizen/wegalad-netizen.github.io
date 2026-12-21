@@ -24,11 +24,12 @@ window.VOX = {
   },
 
   /* Google sign-in for comments (Google Identity Services).
-     Create an OAuth 2.0 "Web application" client ID in Google Cloud Console and
-     paste it here. Until then the site asks for a display name and email
-     locally so commenting still works. */
+     OAuth 2.0 "Web application" client ID — enables real "Continue with Google"
+     sign-in. Authorized JavaScript origins for this client must include
+     https://voxwebsite.pages.dev and https://wegalad-netizen.github.io.
+     Leave empty to fall back to the local name-and-email sign-in dialog. */
   google: {
-    clientId: "",
+    clientId: "206295208542-05faau9oce0bst9tg37q1b1t0vv0j1bs.apps.googleusercontent.com",
   },
 
   /* Replace with your real profile links */
