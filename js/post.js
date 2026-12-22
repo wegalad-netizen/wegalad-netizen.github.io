@@ -19,6 +19,9 @@
     function isOwnerComment(c) {
       return !!(c && c.owner);
     }
+    function isAdminComment(c) {
+      return !!(c && c.admin && !c.owner);
+    }
 
     function avatarHTML(name, picture, extraClass) {
       const pic = safeMediaUrl(picture || "");
@@ -35,9 +38,10 @@
       if (signinEl) signinEl.hidden = signedIn;
       if (identityEl && who) {
         const isOwnerIdentity = !!who.owner;
-        const label = isOwnerIdentity ? "Owner · posting with owner badge" : "Signed in";
+        const isAdminIdentity = !!who.admin && !isOwnerIdentity;
+        const label = isOwnerIdentity ? "Owner · posting with owner badge" : (isAdminIdentity ? "Admin · posting with admin badge" : "Signed in");
         identityEl.innerHTML = `
-          ${avatarHTML(who.name, who.picture, isOwnerIdentity ? "avatar-owner" : "")}
+          ${avatarHTML(who.name, who.picture, isOwnerIdentity ? "avatar-owner" : (isAdminIdentity ? "avatar-admin" : ""))}
           <div><strong>${esc(who.name)}</strong><span>${esc(label)}</span></div>
           <button class="identity-signout" type="button" id="comment-signout">Sign out</button>`;
       }
@@ -51,12 +55,13 @@
       const quick = $(".post-actions .pill-link[href='#comments-section'] span"); if (quick) quick.textContent = label;
       listEl.innerHTML = items.map((c) => {
         const ownerComment = isOwnerComment(c);
+        const adminComment = isAdminComment(c);
         const badge = ownerComment
           ? '<span class="owner-badge">Owner</span>'
-          : (c.local ? '<span class="you-badge">You</span>' : "");
+          : (adminComment ? '<span class="admin-badge">Admin</span>' : (c.local ? '<span class="you-badge">You</span>' : ""));
         return `
-        <li class="comment${c.local ? " comment-local" : ""}${ownerComment ? " comment-owner" : ""}">
-          ${avatarHTML(c.name, c.picture, ownerComment ? "avatar-owner" : "")}
+        <li class="comment${c.local ? " comment-local" : ""}${adminComment ? " comment-admin" : ""}${ownerComment ? " comment-owner" : ""}">
+          ${avatarHTML(c.name, c.picture, ownerComment ? "avatar-owner" : (adminComment ? "avatar-admin" : ""))}
           <div class="comment-main">
             <div class="comment-meta">
               <strong>${esc(c.name)}</strong>${badge}
@@ -112,10 +117,11 @@
         return;
       }
       const isOwnerPost = !!who.owner;
+      const isAdminPost = !!who.admin && !isOwnerPost;
       const name = isOwnerPost ? ownerName : who.name.slice(0, 60);
       const all = localComments();
       const list = Array.isArray(all[post.slug]) ? all[post.slug] : [];
-      const entry = { name, text, date: new Date().toISOString(), local: true, owner: isOwnerPost };
+      const entry = { name, text, date: new Date().toISOString(), local: true, owner: isOwnerPost, admin: isAdminPost };
       const pic = safeMediaUrl(who.picture || "");
       if (/^https:\/\//i.test(pic)) entry.picture = pic;
       list.push(entry);
@@ -188,8 +194,8 @@
     const metaType = isVideoPost
       ? (isYouTube(post) ? "Official trailer · " : "Video demo · ") + fmtTime(post.duration)
       : readMins(post) + " min read";
-    const authorLabel = post.custom ? ownerName : "VOX";
-    const authorInitials = post.custom ? initials(ownerName) : "VX";
+    const authorLabel = post.custom ? (post.author || ownerName) : "VOX";
+    const authorInitials = post.custom ? initials(authorLabel) : "VX";
     headEl.innerHTML = `
       <span class="tag tag-static" data-cat="${esc(post.category)}">${esc(post.category)}</span>
       <h1 class="post-title">${esc(post.title)}</h1>
@@ -235,9 +241,93 @@
     actionsEl.className = "post-actions";
     actionsEl.innerHTML = `
       ${likeButtonHTML(post, "like-btn-lg")}
+      <button class="pill-link${A.inMyList(post.slug) ? " active" : ""}" type="button" data-mylist aria-pressed="${A.inMyList(post.slug)}">${ICON.bookmark}<span>${A.inMyList(post.slug) ? "In My List" : "My List"}</span></button>
       <a class="pill-link" href="#comments-section">${ICON.comment}<span>${totalComments} comments</span></a>
       <button class="pill-link" type="button" data-copy-link>${ICON.copy}<span>Copy link</span></button>`;
     (isVideoPost ? playerEl : coverEl).insertAdjacentElement("afterend", actionsEl);
+    const myBtn = actionsEl.querySelector("[data-mylist]");
+    if (myBtn) myBtn.addEventListener("click", () => {
+      const on = A.toggleMyList(post.slug);
+      myBtn.classList.toggle("active", on);
+      myBtn.setAttribute("aria-pressed", String(on));
+      const sp = myBtn.querySelector("span");
+      if (sp) sp.textContent = on ? "In My List" : "My List";
+      toast(on ? "Added to My List." : "Removed from My List.");
+    });
+
+    /* Resume position + watch progress + Up Next */
+    const ordered = sortedPosts();
+    const idx = ordered.findIndex((p) => p.slug === post.slug);
+    const nextPost = ordered.length ? ordered[(idx + 1) % ordered.length] : null;
+    const prevPost = idx > 0 ? ordered[idx - 1] : null;
+    let upTimer = null, upCount = null;
+    const upEl = document.createElement("div");
+    upEl.className = "up-next";
+    upEl.hidden = true;
+    if (nextPost) {
+      upEl.innerHTML = `
+        <span class="up-next-label">Up next</span>
+        <a class="up-next-title" href="post.html?slug=${esc(nextPost.slug)}">${esc(nextPost.title)}</a>
+        <span class="up-next-count" aria-live="polite"></span>
+        <button class="btn btn-ghost btn-sm" type="button" data-up-cancel>Stay here</button>`;
+      actionsEl.insertAdjacentElement("afterend", upEl);
+      const cancelBtn = upEl.querySelector("[data-up-cancel]");
+      if (cancelBtn) cancelBtn.addEventListener("click", cancelUpNext);
+    }
+    function cancelUpNext() {
+      if (upTimer) { clearInterval(upTimer); upTimer = null; }
+      upEl.hidden = true;
+    }
+    function showUpNext() {
+      if (!nextPost || A.reduceMotion) return;
+      cancelUpNext();
+      let n = 5;
+      const countEl = upEl.querySelector(".up-next-count");
+      upEl.hidden = false;
+      if (countEl) countEl.textContent = "Starting in " + n + "…";
+      upTimer = setInterval(() => {
+        n -= 1;
+        if (n <= 0) {
+          cancelUpNext();
+          location.href = "post.html?slug=" + encodeURIComponent(nextPost.slug);
+          return;
+        }
+        if (countEl) countEl.textContent = "Starting in " + n + "…";
+      }, 1000);
+    }
+    const startAt = Math.max(0, Number(params.get("t")) || 0);
+    const inlineVid = document.getElementById("post-video");
+    if (inlineVid) {
+      if (startAt > 0) inlineVid.addEventListener("loadedmetadata", () => {
+        try { inlineVid.currentTime = startAt; } catch (e) { /* ignore */ }
+      }, { once: true });
+      let lastPct = -1;
+      inlineVid.addEventListener("timeupdate", () => {
+        const d = inlineVid.duration || 0;
+        if (!(d > 0)) return;
+        const pct = Math.round((inlineVid.currentTime / d) * 100);
+        if (pct !== lastPct) { lastPct = pct; A.recordWatch(post.slug, inlineVid.currentTime / d); }
+      });
+      inlineVid.addEventListener("play", cancelUpNext);
+      inlineVid.addEventListener("ended", () => { A.recordWatch(post.slug, 1); showUpNext(); });
+    }
+    window.addEventListener("vox:pause", (e) => {
+      if (e.detail && e.detail.slug === post.slug && e.detail.ended) showUpNext();
+    });
+    window.addEventListener("vox:play", (e) => {
+      if (e.detail && e.detail.slug === post.slug) cancelUpNext();
+    });
+
+    /* Previous / next navigation */
+    if (prevPost || nextPost) {
+      const nav = document.createElement("nav");
+      nav.className = "prev-next";
+      nav.setAttribute("aria-label", "More to watch");
+      nav.innerHTML = `
+        ${prevPost ? `<a class="pn-link" href="post.html?slug=${esc(prevPost.slug)}"><span>Previous</span><strong>${esc(prevPost.title)}</strong></a>` : '<span class="pn-spacer"></span>'}
+        ${nextPost ? `<a class="pn-link pn-next" href="post.html?slug=${esc(nextPost.slug)}"><span>Next up</span><strong>${esc(nextPost.title)}</strong></a>` : '<span class="pn-spacer"></span>'}`;
+      contentEl.insertAdjacentElement("afterend", nav);
+    }
 
     // Share links
     const url = location.href;

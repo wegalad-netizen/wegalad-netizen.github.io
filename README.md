@@ -125,9 +125,9 @@ vox-website/
 │   ├── studio.css       studio gate, composer, admin controls and post list
 │   └── motion.css       touch-aware menu, button and reveal motion
 ├── js/
-│   ├── config.js        email, social links, local owner fallback hash, Google client ID, rate estimator settings
+│   ├── config.js        email, social links, owner display name, Google client ID, rate estimator settings
 │   ├── posts.js         posts, cover art selection, seed comments
-│   ├── core.js          shared helpers, icons, cards, likes, comments, newsletter, SHA-256 + owner auth, Google sign-in, HTML sanitiser, local custom posts
+│   ├── core.js          shared helpers, icons, cards, likes, comments, newsletter, Google sign-in, server-verified roles, HTML sanitiser, watch history, My List, local custom posts
 │   ├── video.js         shared video engine: cinema overlay, custom controls, YouTube trailers, mini player
 │   ├── home.js          billboard, rows, filters/search, community wall
 │   ├── post.js          post page, video embed, TOC, Google-gated comments, share, related

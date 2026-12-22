@@ -195,6 +195,7 @@
     currentGoogleCredential = "";
     currentSiteRole = "visitor";
     store.remove(USER_SESSION_KEY);
+    try { sessionStorage.removeItem("vox_google_credential"); } catch (e) { /* ignore */ }
     try {
       if (window.google && window.google.accounts && window.google.accounts.id && window.google.accounts.id.disableAutoSelect) {
         window.google.accounts.id.disableAutoSelect();
@@ -228,8 +229,24 @@
     if (!user || !user.email) return { ok: false, error: "Google account details were incomplete." };
     if (!setUserSession(user, payload.exp * 1000)) return { ok: false, error: "Could not save your session in this browser." };
     currentGoogleCredential = String(credential || "");
+    try { sessionStorage.setItem("vox_google_credential", currentGoogleCredential); } catch (e) { /* ignore */ }
     refreshSiteRole().then(() => emitAuthChange());
     return { ok: true, user };
+  }
+
+  /* Restore this tab's Google token (sessionStorage only) so owner/admin
+     access survives a reload until the token itself expires (~1 hour). */
+  function restoreGoogleCredential() {
+    let cred = "";
+    try { cred = sessionStorage.getItem("vox_google_credential") || ""; } catch (e) { /* ignore */ }
+    if (!cred) return;
+    const payload = parseJwtPayload(cred);
+    if (!payload || typeof payload.exp !== "number" || payload.exp <= Math.floor(Date.now() / 1000)) {
+      try { sessionStorage.removeItem("vox_google_credential"); } catch (e) { /* ignore */ }
+      return;
+    }
+    currentGoogleCredential = cred;
+    refreshSiteRole();
   }
 
   /* Local sign-in fallback used only while google.clientId is empty. */
@@ -257,13 +274,17 @@
     const viaGoogle = !!(user && isOwnerViaGoogle());
     if (isOwner()) {
       return {
-        name: OWNER_NAME, owner: true,
+        name: OWNER_NAME, owner: true, admin: false,
         picture: viaGoogle ? user.picture : "",
         source: viaGoogle ? "google" : "owner",
       };
     }
     if (!user) return null;
-    return { name: user.name, owner: false, picture: user.picture, source: user.local ? "local" : "google" };
+    return {
+      name: user.name, owner: false,
+      admin: currentSiteRole === "admin" && !user.local,
+      picture: user.picture, source: user.local ? "local" : "google",
+    };
   }
 
   /* ---------------- Google Identity Services button ---------------- */
@@ -649,6 +670,8 @@
     wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-2.9 8.1-7 10-4.1-1.9-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4.5"/></svg>',
     bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>',
+    dice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/><circle cx="16" cy="8" r="1.5" fill="currentColor" stroke="none"/><circle cx="8" cy="16" r="1.5" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="1.5" fill="currentColor" stroke="none"/></svg>',
     whatsapp: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2A9.7 9.7 0 0 0 3.6 16.8L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2zm0 17.6a7.9 7.9 0 0 1-4-1.1l-.3-.2-3 .8.8-2.9-.2-.3a7.9 7.9 0 1 1 6.7 3.7zm4.4-5.9c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.6-1.3.1-.2 0-.4 0-.5l-.7-1.7c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.6.6 2.3.7 3.1.6.5-.1 1.4-.6 1.6-1.2.2-.6.2-1.1.1-1.2z"/></svg>',
     x: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 3H22l-6.8 7.8L23 21h-6.3l-4.9-6.4L6.2 21H3l7.3-8.4L1.5 3h6.4l4.4 5.8L18.9 3zm-1.1 16h1.7L7.9 4.7H6.1L17.8 19z"/></svg>',
   };
@@ -775,6 +798,54 @@
     syncLikes(slug);
   }
 
+  /* ---------------- watch history + My List ---------------- */
+  const HISTORY_KEY = "vox_history";
+  const MYLIST_KEY = "vox_mylist";
+  function watchHistory() {
+    const s = store.get(HISTORY_KEY, {});
+    return s && typeof s === "object" && !Array.isArray(s) ? s : {};
+  }
+  function watchProgress(slug) {
+    const e = watchHistory()[slug];
+    const r = e ? Number(e.r) || 0 : 0;
+    return Math.max(0, Math.min(1, r));
+  }
+  function recordWatch(slug, ratio) {
+    if (!slug) return;
+    const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+    const h = watchHistory();
+    h[slug] = { r, t: Date.now() };
+    store.set(HISTORY_KEY, h);
+    $$(`[data-bar="${slug}"]`).forEach((el) => { el.style.width = (r * 100) + "%"; });
+  }
+  function currentPlayerRatio() {
+    const track = document.getElementById("video-track");
+    const pct = track ? Number(track.getAttribute("aria-valuenow")) || 0 : 0;
+    return Math.max(0, Math.min(1, pct / 100));
+  }
+  window.addEventListener("vox:play", (e) => {
+    const slug = e.detail && e.detail.slug;
+    if (slug) recordWatch(slug, Math.max(watchProgress(slug), currentPlayerRatio()));
+  });
+  window.addEventListener("vox:pause", (e) => {
+    const slug = e.detail && e.detail.slug;
+    if (!slug) return;
+    const ratio = e.detail.ended ? 1 : currentPlayerRatio();
+    if (ratio > 0 || e.detail.ended) recordWatch(slug, ratio);
+  });
+  function myList() {
+    const s = store.get(MYLIST_KEY, []);
+    return Array.isArray(s) ? s.filter((x) => typeof x === "string") : [];
+  }
+  function inMyList(slug) { return myList().includes(slug); }
+  function toggleMyList(slug) {
+    const list = myList();
+    const i = list.indexOf(slug);
+    if (i >= 0) list.splice(i, 1); else list.unshift(slug);
+    store.set(MYLIST_KEY, list.slice(0, 100));
+    return list.includes(slug);
+  }
+
   /* ---------------- comments ---------------- */
   const localComments = () => {
     const s = store.get("vox_comments", {});
@@ -792,6 +863,7 @@
               date: typeof c.date === "string" ? c.date : "",
               local: true,
               owner: !!c.owner,
+              admin: !!c.admin,
             };
             const pic = safeMediaUrl(c.picture);
             if (/^https:\/\//i.test(pic)) out.picture = pic;
@@ -1057,6 +1129,7 @@
     esc, fmtDate, fmtTime, timeAgo, initials, getPost, sortedPosts, readMins,
     hasVideo, isYouTube, toast, copyText, likeState, likeCount, likeButtonHTML, toggleLike, syncLikes,
     localComments, getComments, commentCount,
+    watchHistory, recordWatch, watchProgress, myList, toggleMyList, inMyList,
     coverHTML, creditHTML, makeVideoEmbed, makeCard, makeFeatured,
     observeReveals, initCounters,
     ownerName: OWNER_NAME, isOwner, hasStudioAccess, isSiteOwner, siteRole: () => currentSiteRole, ownerLogout, isOwnerViaGoogle,
@@ -1068,6 +1141,7 @@
   };
 
   document.addEventListener("DOMContentLoaded", () => {
+    restoreGoogleCredential();
     initAmbient();
     initHeader();
     initFooter();

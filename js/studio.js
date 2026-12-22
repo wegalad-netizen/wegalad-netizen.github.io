@@ -62,6 +62,13 @@
       const roleLabel = $("#studio-role-label");
       if (roleLabel) roleLabel.textContent = siteRole() === "admin" ? "Admin · signed in" : "Owner · signed in";
       fillOwnerName();
+      if (siteRole() === "admin") {
+        const u = currentUser();
+        const barName = document.querySelector(".owner-bar-id strong");
+        const barAvatar = document.querySelector("[data-owner-initials]");
+        if (u && barName) barName.textContent = u.name;
+        if (u && barAvatar) barAvatar.textContent = initials(u.name);
+      }
       if (!owner) {
         const user = currentUser();
         if (googleHint) {

@@ -8,7 +8,7 @@
   } = A;
 
   const BB_DUR = 7000;
-  const state = { cat: "All", q: "" };
+  const state = { cat: "All", q: "", sort: "new" };
   let setCategory = function () {};
   let focusSearch = function () {};
 
@@ -202,7 +202,32 @@
       { id: "stories", title: "Stories, characters & booth notes", items: posts.filter((p) => ["Character", "Narration", "Audio Drama", "Updates"].includes(p.category)), target: "All" },
     ].filter((r) => r.items.length);
 
-    rowsEl.innerHTML = configs.map((r, ri) => `
+    const hist = A.watchHistory ? A.watchHistory() : {};
+    const continueItems = Object.entries(hist)
+      .map(([slug, v]) => ({ p: posts.find((x) => x.slug === slug), r: Number(v && v.r) || 0, t: Number(v && v.t) || 0 }))
+      .filter((x) => x.p && x.r > 0.01 && x.r < 0.98)
+      .sort((a, b) => b.t - a.t)
+      .slice(0, 10);
+    const myItems = (A.myList ? A.myList() : []).map((s) => posts.find((p) => p.slug === s)).filter(Boolean);
+    const top10 = trending.slice(0, 10);
+    function rowHTML(id, title, inner) {
+      return `<section class="row reveal" data-row="${id}" aria-label="${esc(title)}">
+        <div class="row-head">
+          <h2 class="row-title">${esc(title)}</h2>
+          <div class="row-arrows">
+            <button class="row-arrow" type="button" data-row-prev aria-label="Scroll ${esc(title)} left">${ICON.arrowLeft}</button>
+            <button class="row-arrow" type="button" data-row-next aria-label="Scroll ${esc(title)} right">${ICON.arrowRight}</button>
+          </div>
+        </div>
+        <div class="row-track" data-row-track>${inner}</div>
+      </section>`;
+    }
+    let extraRows = "";
+    if (continueItems.length) extraRows += rowHTML("continue", "Continue watching", continueItems.map((x) => makeCard(x.p)).join(""));
+    if (myItems.length) extraRows += rowHTML("mylist", "My List", myItems.map((p, i) => makeCard(p, i)).join(""));
+    if (top10.length) extraRows += rowHTML("top10", "Top 10 today", top10.map((p, i) => `<div class="top10-item"><span class="top10-num" aria-hidden="true">${i + 1}</span>${makeCard(p, i)}</div>`).join(""));
+
+    rowsEl.innerHTML = extraRows + configs.map((r, ri) => `
       <section class="row reveal" data-row="${r.id}" aria-label="${esc(r.title)}" style="--d:${Math.min(ri, 3) * 50}ms">
         <div class="row-head">
           <h2 class="row-title">
@@ -235,6 +260,14 @@
       track.addEventListener("scroll", update, { passive: true });
       window.addEventListener("resize", update);
       requestAnimationFrame(update);
+    });
+
+    continueItems.forEach((x) => {
+      $$(`[data-bar="${x.p.slug}"]`).forEach((el) => { el.style.width = (x.r * 100) + "%"; });
+    });
+    $$('[data-row="continue"] a[href*="post.html?slug="]').forEach((a) => {
+      const it = continueItems.find((x) => a.href.indexOf("slug=" + x.p.slug) >= 0);
+      if (it && a.href.indexOf("&t=") < 0) a.href += "&t=" + Math.round(it.r * (it.p.duration || 0));
     });
 
     observeReveals(rowsEl);
@@ -273,12 +306,15 @@
     const cats = ["All", ...Array.from(new Set(posts.map((p) => p.category)))];
 
     function apply() {
-      const list = posts.filter((p) => {
+      let list = posts.filter((p) => {
         const inCat = state.cat === "All" || p.category === state.cat;
         const credit = p.credit ? p.credit.title + " " + p.credit.source : "";
         const hay = (p.title + " " + p.excerpt + " " + p.category + " " + (p.glyph || "") + " " + credit).toLowerCase();
         return inCat && (!state.q || hay.includes(state.q));
       });
+      if (state.sort === "liked") list = list.slice().sort((a, b) => (A.likeCount(b) - A.likeCount(a)) || String(b.date).localeCompare(String(a.date)));
+      else if (state.sort === "az") list = list.slice().sort((a, b) => a.title.localeCompare(b.title));
+      else if (state.sort === "short") list = list.slice().sort((a, b) => (a.duration || 0) - (b.duration || 0));
       gridEl.innerHTML = list.length
         ? list.map((p, i) => makeCard(p, i)).join("")
         : '<div class="empty-state"><strong>No matches yet</strong>Try another category or a shorter search.</div>';
@@ -319,11 +355,67 @@
       if (searchEl) { searchEl.focus({ preventScroll: true }); }
     };
 
+    /* Sort + Surprise tools */
+    const controlsEl = searchEl && searchEl.closest(".controls");
+    if (controlsEl) {
+      const tools = document.createElement("div");
+      tools.className = "browse-tools";
+      tools.innerHTML = `
+        <label class="sort-wrap">Sort
+          <select id="post-sort" aria-label="Sort titles">
+            <option value="new">Newest</option>
+            <option value="liked">Most liked</option>
+            <option value="az">A–Z</option>
+            <option value="short">Shortest</option>
+          </select>
+        </label>
+        <button class="btn btn-ghost btn-sm" type="button" id="surprise-btn">${ICON.dice}<span>Surprise me</span></button>`;
+      controlsEl.appendChild(tools);
+      const sortEl = tools.querySelector("#post-sort");
+      if (sortEl) sortEl.addEventListener("change", () => { state.sort = sortEl.value; apply(); });
+      const surpriseBtn = tools.querySelector("#surprise-btn");
+      if (surpriseBtn) surpriseBtn.addEventListener("click", () => {
+        const pool = posts.filter(hasVideo);
+        const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : posts[Math.floor(Math.random() * posts.length)];
+        if (pick) location.href = "post.html?slug=" + encodeURIComponent(pick.slug);
+      });
+    }
+
+    /* Search suggestions */
+    const searchWrap = searchEl && searchEl.closest(".search-wrap");
+    let suggestEl = null;
+    if (searchWrap) {
+      suggestEl = document.createElement("div");
+      suggestEl.className = "search-suggest";
+      suggestEl.hidden = true;
+      searchWrap.appendChild(suggestEl);
+    }
+    function renderSuggest(raw) {
+      if (!suggestEl) return;
+      const q = String(raw || "").trim().toLowerCase();
+      if (!q) { suggestEl.hidden = true; return; }
+      const matches = posts.filter((p) => (p.title + " " + p.category + " " + p.excerpt).toLowerCase().includes(q))
+        .sort((a, b) => (Number(b.title.toLowerCase().includes(q)) - Number(a.title.toLowerCase().includes(q))))
+        .slice(0, 6);
+      if (!matches.length) { suggestEl.hidden = true; return; }
+      suggestEl.innerHTML = matches.map((p) => `
+        <a class="suggest-item" href="post.html?slug=${esc(p.slug)}">
+          ${p.poster ? `<img src="${esc(p.poster)}" alt="" loading="lazy">` : `<span class="suggest-glyph">${esc((p.glyph || "VX").slice(0, 2))}</span>`}
+          <span class="suggest-text"><strong>${esc(p.title)}</strong><small>${esc(p.category)} · ${esc(String(p.date || "").slice(0, 4))}${hasVideo(p) ? " · " + fmtTime(p.duration) : ""}</small></span>
+        </a>`).join("");
+      suggestEl.hidden = false;
+    }
     let searchTimer;
     if (searchEl) {
       searchEl.addEventListener("input", () => {
+        renderSuggest(searchEl.value);
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => { state.q = searchEl.value.trim().toLowerCase(); apply(); }, 140);
+      });
+      searchEl.addEventListener("focus", () => renderSuggest(searchEl.value));
+      searchEl.addEventListener("keydown", (e) => { if (e.key === "Escape" && suggestEl) suggestEl.hidden = true; });
+      document.addEventListener("mousedown", (e) => {
+        if (suggestEl && searchWrap && !searchWrap.contains(e.target)) suggestEl.hidden = true;
       });
     }
 

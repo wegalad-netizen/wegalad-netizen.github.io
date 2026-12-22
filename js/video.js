@@ -252,7 +252,8 @@
       track.setAttribute("aria-valuetext", fmtTime(cur) + " of " + fmtTime(dur));
     }
     $$("[data-bar]").forEach((el) => {
-      el.style.width = (el.dataset.bar === state.slug ? pct * 100 : 0) + "%";
+      const saved = App.watchProgress ? App.watchProgress(el.dataset.bar) * 100 : 0;
+      el.style.width = (el.dataset.bar === state.slug ? pct * 100 : saved) + "%";
     });
     updateMiniProgress();
   }
