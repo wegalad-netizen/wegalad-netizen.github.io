@@ -7,20 +7,9 @@ window.VOX = {
   role: "Voice-Over Team",
   email: "hello@voxvoice.example",
 
-  /* Owner-only publishing (studio.html).
-     Only this name can publish or delete posts.
-     The passphrase is never stored here — only a salted, iterated SHA-256 hash.
-     Default passphrase: "autoroice-vox-2026" — change it before sharing the site.
-     Generate a new hash with the command in README.md ("Access, Google sign-in & security").
-     Optionally add the owner's Google email (real Google sign-in only) to let
-     that Google account unlock the studio as well. */
+  /* Owner access is checked by the Cloudflare Worker using Google sign-in. */
   owner: {
     name: "autoroice dev",
-    email: "",
-    salt: "vox-owner-salt-v1",
-    iterations: 6000,
-    hash: "86772cc817bfcdc427c7c8be1aa35f0923724ada5005a216185c5f5872e52c7f",
-    sessionHours: 12,
   },
 
   /* Google sign-in for comments (Google Identity Services).

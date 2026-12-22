@@ -263,5 +263,5 @@
     if (A.video) A.video.sync();
   }
 
-  document.addEventListener("DOMContentLoaded", initPostPage);
+  document.addEventListener("DOMContentLoaded", () => { A.loadSharedPosts().then(initPostPage); });
 })();

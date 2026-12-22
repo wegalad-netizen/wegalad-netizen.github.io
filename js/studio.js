@@ -3,22 +3,24 @@
   "use strict";
   const A = window.VoxApp;
   const {
-    $, $$, esc, fmtDate, initials, ownerName, isOwner, ownerLogin, ownerLogout,
-    currentUser, signOutUser, mountGoogleButton,
-    customPosts, addCustomPost, deleteCustomPost, toast, observeReveals, ICON,
+    $, $$, esc, fmtDate, initials, ownerName, isOwner, hasStudioAccess, isSiteOwner, siteRole, ownerLogout,
+    currentUser, signOutUser, mountGoogleButton, refreshSiteRole,
+    customPosts, addCustomPost, deleteCustomPost, publishSitePost, deleteSitePost,
+    listSiteAdmins, appointSiteAdmin, removeSiteAdmin, toast, observeReveals, ICON,
   } = A;
 
-  function initStudio() {
+  async function initStudio() {
+    await A.loadSharedPosts();
+    await refreshSiteRole();
     // Opening the studio URL directly while signed out should land on the public home page.
     // The footer's "Owner studio" link adds ?login=1 to open the sign-in screen intentionally.
     const params = new URLSearchParams(window.location.search);
     const wantsLogin = params.get("login") === "1" || window.location.hash === "#login";
-    if (!isOwner() && !wantsLogin) {
+    if (!hasStudioAccess() && !wantsLogin) {
       window.location.replace("index.html");
       return;
     }
     const gate = $("#owner-gate"), panel = $("#studio-panel");
-    const loginForm = $("#owner-login-form"), passEl = $("#owner-passphrase"), loginHint = $("#owner-login-hint");
     const googleSlot = $("#owner-google-slot"), googleHint = $("#owner-google-hint"), googleSignout = $("#owner-google-signout");
     const logoutBtn = $("#owner-logout");
     const postForm = $("#post-form"), postHint = $("#post-hint");
@@ -36,7 +38,7 @@
       const posts = customPosts();
       if (emptyEl) emptyEl.hidden = posts.length > 0;
       listEl.innerHTML = posts.map((p) => `
-        <li class="studio-post" data-post="${esc(p.slug)}">
+        <li class="studio-post" data-post="${esc(p.slug)}" data-shared="${p.shared ? "1" : "0"}">
           <div class="studio-post-main">
             <span class="tag tag-static" data-cat="${esc(p.category)}">${esc(p.category)}</span>
             <strong><a href="post.html?slug=${esc(p.slug)}">${esc(p.title)}</a></strong>
@@ -50,9 +52,15 @@
     }
 
     function render() {
-      const owner = isOwner();
+      const owner = hasStudioAccess();
       gate.hidden = owner;
       panel.hidden = !owner;
+      const adminCard = $("#owner-admin-card");
+      if (adminCard) adminCard.hidden = !isSiteOwner();
+      const ownerLogo = $("#owner-tech-logo");
+      if (ownerLogo) ownerLogo.hidden = !isOwner();
+      const roleLabel = $("#studio-role-label");
+      if (roleLabel) roleLabel.textContent = siteRole() === "admin" ? "Admin · signed in" : "Owner · signed in";
       fillOwnerName();
       if (!owner) {
         const user = currentUser();
@@ -63,33 +71,7 @@
         }
         if (googleSignout) googleSignout.hidden = !user;
       }
-      if (owner) { renderPosts(); observeReveals(panel); }
-    }
-
-    if (loginForm) {
-      loginForm.addEventListener("input", () => {
-        if (loginHint) { loginHint.textContent = ""; loginHint.classList.remove("error", "ok"); }
-      });
-      loginForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const pass = passEl ? passEl.value : "";
-        if (!pass) {
-          if (loginHint) { loginHint.textContent = "Enter the owner passphrase."; loginHint.classList.add("error"); loginHint.classList.remove("ok"); }
-          if (passEl) passEl.focus();
-          return;
-        }
-        const res = ownerLogin(pass);
-        if (res.ok) {
-          if (passEl) passEl.value = "";
-          if (loginHint) { loginHint.textContent = ""; loginHint.classList.remove("error", "ok"); }
-          render();
-          toast("Signed in as " + ownerName + ".");
-        } else if (loginHint) {
-          loginHint.textContent = res.error || "Incorrect passphrase.";
-          loginHint.classList.add("error"); loginHint.classList.remove("ok");
-          if (passEl) { passEl.value = ""; passEl.focus(); }
-        }
-      });
+      if (owner) { renderPosts(); observeReveals(panel); if (isSiteOwner()) renderAdmins(); }
     }
 
     if (logoutBtn) {
@@ -114,12 +96,12 @@
         if (e.target.classList) e.target.classList.remove("invalid");
         if (postHint && postHint.classList.contains("error")) { postHint.textContent = ""; postHint.classList.remove("error"); }
       });
-      postForm.addEventListener("submit", (e) => {
+      postForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        if (!isOwner()) {
+        if (!hasStudioAccess()) {
           render();
-          if (postHint) { postHint.textContent = "Only " + ownerName + " can publish posts."; postHint.classList.add("error"); postHint.classList.remove("ok"); }
-          toast("Only " + ownerName + " can publish posts.");
+          if (postHint) { postHint.textContent = "Sign in with an appointed Google admin account to publish shared posts."; postHint.classList.add("error"); postHint.classList.remove("ok"); }
+          toast("Google admin access is required.");
           return;
         }
         const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
@@ -132,39 +114,96 @@
           poster: val("post-poster"),
           duration: val("post-duration"),
         };
-        const res = addCustomPost(data);
-        if (!res.ok) {
-          if (postHint) { postHint.textContent = res.error || "Could not publish this post."; postHint.classList.add("error"); postHint.classList.remove("ok"); }
-          toast(res.error || "Could not publish this post.");
+        const yt = data.video.match(/^https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$/i);
+        if (yt) { data.youtube = yt[1]; data.video = ""; }
+        const plainContent = data.content.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/&[a-z0-9#]+;/gi, " ").trim();
+        const lengthChecks = [
+          ["post-title", data.title.length >= 3 && data.title.length <= 120, "Title must be 3–120 characters."],
+          ["post-excerpt", data.excerpt.length >= 10 && data.excerpt.length <= 400, "Excerpt must be 10–400 characters."],
+          ["post-content", plainContent.length >= 10 && data.content.length <= 40000, "Post content needs 10–40,000 characters, with at least 10 readable characters."],
+        ];
+        const invalidField = lengthChecks.find(([, valid]) => !valid);
+        if (invalidField) {
+          const [id, , message] = invalidField;
+          const field = document.getElementById(id);
+          if (field) { field.classList.add("invalid"); field.focus(); }
+          if (postHint) { postHint.textContent = message; postHint.classList.add("error"); postHint.classList.remove("ok"); }
           return;
         }
-        postForm.reset();
-        renderPosts();
-        if (postHint) {
-          postHint.innerHTML = `Published! <a href="post.html?slug=${encodeURIComponent(res.post.slug)}">View “${esc(res.post.title)}”</a>`;
-          postHint.classList.remove("error"); postHint.classList.add("ok");
+        try {
+          const post = await publishSitePost(data);
+          postForm.reset();
+          renderPosts();
+          if (postHint) {
+            postHint.innerHTML = `Published for everyone! <a href="post.html?slug=${encodeURIComponent(post.slug)}">View “${esc(post.title)}”</a>`;
+            postHint.classList.remove("error"); postHint.classList.add("ok");
+          }
+          toast("Post published for everyone.");
+        } catch (error) {
+          const message = error.message || "Could not publish this post.";
+          if (postHint) { postHint.textContent = message; postHint.classList.add("error"); postHint.classList.remove("ok"); }
+          toast(message);
         }
-        toast("Post published.");
       });
     }
 
     if (listEl) {
-      listEl.addEventListener("click", (e) => {
+      listEl.addEventListener("click", async (e) => {
         const btn = e.target.closest("[data-delete-post]");
         if (!btn) return;
-        if (!isOwner()) { render(); toast("Only " + ownerName + " can delete posts."); return; }
+        if (!hasStudioAccess()) { render(); toast("Google admin access is required."); return; }
         const slug = btn.dataset.deletePost;
         const post = customPosts().find((p) => p.slug === slug);
         if (!post) return;
-        if (!window.confirm("Delete “" + post.title + "” from this browser? This cannot be undone.")) return;
-        const res = deleteCustomPost(slug);
-        if (res.ok) { renderPosts(); toast("Post deleted."); }
-        else toast(res.error || "Could not delete this post.");
+        if (!window.confirm("Delete “" + post.title + "” from the site? This cannot be undone.")) return;
+        try {
+          if (post.shared) { await deleteSitePost(slug); toast("Post deleted from the site."); }
+          else {
+            const result = deleteCustomPost(slug);
+            if (!result.ok) throw new Error(result.error || "Could not delete this local post.");
+            toast("Old local post deleted from this browser.");
+          }
+          renderPosts();
+        } catch (error) { toast(error.message || "Could not delete this post."); }
       });
     }
 
+    const adminForm = $("#admin-form"), adminEmail = $("#admin-email"), adminRole = $("#admin-role"), adminHint = $("#admin-hint"), adminList = $("#studio-admins");
+    async function renderAdmins() {
+      if (!adminList || !isSiteOwner()) return;
+      try {
+        const admins = await listSiteAdmins();
+        adminList.innerHTML = admins.map((item) => `<li><span class="admin-email">${esc(item.email)} · ${item.role === "owner" ? "Owner" : "Site admin"}</span><button class="btn btn-ghost btn-sm" type="button" data-remove-admin="${esc(item.email)}">Remove</button></li>`).join("");
+      } catch (error) {
+        if (adminHint) { adminHint.textContent = error.message || "Could not load admins."; adminHint.classList.add("error"); }
+      }
+    }
+    if (adminForm) adminForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = adminEmail ? adminEmail.value.trim().toLowerCase() : "";
+      if (!email) return;
+      try {
+        const role = adminRole ? adminRole.value : "admin";
+        await appointSiteAdmin(email, role);
+        adminForm.reset();
+        if (adminHint) { adminHint.textContent = role === "owner" ? "Owner access added." : "Admin appointed."; adminHint.classList.remove("error"); adminHint.classList.add("ok"); }
+        await renderAdmins();
+      } catch (error) {
+        if (adminHint) { adminHint.textContent = error.message || "Could not appoint admin."; adminHint.classList.add("error"); adminHint.classList.remove("ok"); }
+      }
+    });
+    if (adminList) adminList.addEventListener("click", async (e) => {
+      const button = e.target.closest("[data-remove-admin]");
+      if (!button || !isSiteOwner()) return;
+      const email = button.dataset.removeAdmin;
+      if (!window.confirm("Remove site access for " + email + "?")) return;
+      try { await removeSiteAdmin(email); await renderAdmins(); toast("Site access removed."); }
+      catch (error) { toast(error.message || "Could not remove admin."); }
+    });
+
     window.addEventListener("vox:owner-change", render);
     window.addEventListener("vox:auth-change", render);
+    window.addEventListener("vox:posts-change", renderPosts);
     window.addEventListener("storage", (e) => {
       if (e.key === "vox_owner_session" || e.key === "vox_user_session") render();
     });

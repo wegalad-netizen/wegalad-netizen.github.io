@@ -18,7 +18,7 @@ No build step — plain HTML, CSS, and JavaScript.
 | Post / demo | `post.html?slug=…` | Cinema video player (or trailer facade → shared overlay) with custom controls, article content, table of contents + scroll spy, share buttons, likes, comments (Google sign-in required to post), related demos, reading progress |
 | Hire VOX | `hire.html` | Service tiers, project brief form (saved drafts + mailto), interactive rate estimator, client testimonials, FAQ accordion |
 | About | `about.html` | Team bio, voice profile specs, journey timeline, contact form (opens email app with a prefilled message) |
-| Owner studio | `studio.html` | Owner-only publishing: only `autoroice dev` can sign in (owner Google account when configured, or owner passphrase), publish new video/text posts (stored locally) and delete local posts |
+| Owner studio | `studio.html` | Owner appoints/removes site admins; owner and admins publish/delete shared posts stored in Cloudflare D1 |
 
 Shared pieces: `js/config.js` (site settings), `js/posts.js` (all demo/blog content), `js/core.js` (helpers + UI builders + Google sign-in), `js/video.js` (shared video engine, cinema overlay, YouTube trailer embeds + floating mini player).
 
@@ -35,45 +35,48 @@ All video posts share one cinema overlay (`#video-modal`) with custom play/pause
 
 **Browsing is public** — every page, video, note and comment thread is visible to all visitors with no login. Login is only needed for posting:
 
-- **Comments (`post.html`):** anyone can read comments. To post, a visitor must sign in with Google (or with the owner passphrase). While signed out the comment form is hidden behind a “Sign in to comment” card; the submit handler re-checks sign-in status even if the form is forced visible. Signed-in comments show the person's Google display name (and avatar when available); email addresses are never stored on comments or displayed. Signing in as `autoroice dev` (passphrase or owner Google account) posts with the owner name and an “Owner” badge.
-- **Owner studio (`studio.html?login=1`):** linked as “Owner studio” in the footer. Only `autoroice dev` can unlock it — either with the owner's Google account (if `owner.email` is configured) or the owner passphrase. The composer publishes new video/text posts (stored locally) and deletes local posts. `addCustomPost()` / `deleteCustomPost()` re-check owner status even if the UI is tampered with. Opening `studio.html` directly while signed out redirects to the public home page instead of showing a login screen; the footer link adds `?login=1` to open the sign-in screen intentionally.
-- **Passphrase storage:** the passphrase is never stored in the code. `js/config.js` holds only a salted, iterated SHA-256 hash (`owner.salt`, `owner.iterations`, `owner.hash`), computed with the pure-JS SHA-256 in `js/core.js` so it also works on `file://`.
-- **Default passphrase:** `autoroice-vox-2026` (owner name: `autoroice dev`). **Change it before sharing the site.**
-- **Sessions & lockout:** owner passphrase sessions last 12 hours (`owner.sessionHours`); five wrong passphrases lock passphrase sign-in for 30 seconds. Google/local fallback user sessions last up to 7 days (or until the Google token expires). “Sign out” clears the session immediately.
-- **Locally published posts:** saved under `vox_custom_posts` in the owner's browser and merged into the home feed, billboard, rows, browse grid and post pages. They are visible only in that browser — to publish for every visitor, add the post to `js/posts.js` (or connect a backend).
-- **Security hardening:** custom post HTML is sanitised through a strict allowlist (no scripts, iframes, images, event handlers or `javascript:` links); media/poster URLs must be `https://` or safe relative paths without `..`; all titles, excerpts, comments and studio list items are escaped on render; Google avatar URLs are restricted to `https://` and loaded with `referrerpolicy="no-referrer"`; external links use `rel="noopener noreferrer"`; pages set `referrer` to `strict-origin-when-cross-origin`; custom post content is re-sanitised on read and on render; `localStorage` data is type-checked before use; `studio.html` is marked `noindex, nofollow`.
-- **Important limit:** because the passphrase hash, Google client ID and session checks ship to the browser, a determined visitor can bypass a client-side gate (for example via devtools). Google ID tokens are decoded and claim-checked in the browser — their signature is **not** verified without a backend. Do not reuse a sensitive password. For real access control, verify tokens and enforce posting server-side (see “How the interactive bits work” below).
+- **Comments (`post.html`):** anyone can read comments. To post, visitors sign in with Google. While signed out the comment form is hidden behind a sign-in card; the submit handler checks sign-in status again. Email addresses are not stored on comments or displayed.
+- **Owner studio (`studio.html?login=1`):** owners and appointed admins sign in with Google. Cloudflare verifies each Google ID token on the server before accepting admin actions. `OWNER_EMAIL` is a Cloudflare secret and owner appointments are stored in D1. The browser-only passphrase fallback was removed because its default credential had been present in the public project.
+- **Sessions:** Google sign-in sessions are limited by the signed ID token expiry. “Sign out” clears the local session and in-memory credential.
+- **Legacy local posts:** posts previously saved under `vox_custom_posts` remain visible in the browser that created them. New posts use the Cloudflare D1 database and appear for every visitor.
+- **Security hardening:** custom post HTML uses a strict allowlist; titles and other text are escaped; writes require verified Google credentials, same-origin requests and bounded JSON bodies; the Worker checks token issuer, audience, signature, expiry and issue time; API errors hide internal details; browser security headers include a Content Security Policy, frame blocking and MIME sniffing protection. `studio.html` is marked `noindex, nofollow`.
+- **Access model:** shared admin actions go through `_worker.js`. Owner and admin permissions are decided by the server using `OWNER_EMAIL` and D1, never by a client-side email hash or passphrase.
 
 ### Set up Google sign-in
 
-Google sign-in is **configured** — `google.clientId` in `js/config.js` holds the site's OAuth 2.0 Web client ID (`206295208542-05faau9oce0bst9tg37q1b1t0vv0j1bs.apps.googleusercontent.com`), so visitors see Google's official “Continue with Google” button and sign in with their real Google account. If the client ID is ever cleared, the site falls back to a sign-in dialog that asks for a display name and email (stored only in the browser session) so commenting still works locally and on `file://`. Local fallback accounts can never unlock the owner studio.
+Google sign-in is configured with Google Identity Services. The browser client ID is in `google.clientId` in `js/config.js`. Site administration also verifies Google ID token signatures in the Cloudflare Worker before accepting owner or admin actions. If the client ID is ever cleared, the site falls back to a sign-in dialog that asks for a display name and email (stored only in the browser session) so commenting still works locally and on `file://`. Local fallback accounts can never unlock the owner studio.
 
 To create or replace the OAuth client ID:
 
 1. Open the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → **Create credentials → OAuth client ID → Web application**.
 2. Add your site's origins under **Authorized JavaScript origins** (`https://voxwebsite.pages.dev` for the Cloudflare Pages site, `https://wegalad-netizen.github.io` for the GitHub Pages mirror, and optionally `http://localhost:8099` for local preview — no trailing slash, no wildcards). Google sign-in needs an `http(s)` origin, so it will not work from `file://`.
 3. Copy the client ID (it ends in `.apps.googleusercontent.com`) into `google.clientId` in `js/config.js`.
-4. Optionally set `owner.email` to the owner's Google email. That account will then unlock `studio.html` and post owner-badged comments without the passphrase. (Only real, email-verified Google accounts are accepted for this — local fallback accounts are excluded.)
+4. To enable shared administration, set the Cloudflare Pages secret `OWNER_EMAIL` to the owner's lowercase Google email. The address stays in Cloudflare settings and is not placed in the public files. The Worker accepts only verified Google accounts.
 5. Set the OAuth consent screen's publishing status to **In production** so any visitor can sign in (in “Testing”, only listed test users can).
 6. Reload the site. Google's official button renders and the name-and-email dialog is not used.
 
-The redirect/popup flow uses Google Identity Services (`https://accounts.google.com/gsi/client`), loaded only when a client ID is configured. The returned ID token is decoded locally to read the name, email, picture and expiry; its `iss`, `aud` and `exp` claims are checked before a session is created. For production-grade verification, send the credential to a backend and validate it with Google's token-info endpoint or client library.
+The popup flow uses Google Identity Services (`https://accounts.google.com/gsi/client`). The browser reads basic profile claims for display, while `_worker.js` verifies the token signature, issuer, audience, expiry and issue time with Google public keys before any shared admin or publishing action.
 
-### Change the owner passphrase
+### Owner access security
 
-Pick a new passphrase, then generate its hash (Node.js, no dependencies) using the same salt and 6000 rounds as `js/config.js`:
-
-```bash
-node -e 'const c=require("crypto");const [pass,salt="vox-owner-salt-v1",n="6000"]=process.argv.slice(1);let h=c.createHash("sha256").update(salt+":"+pass,"utf8").digest();for(let i=1;i<+n;i++)h=c.createHash("sha256").update(h).digest();console.log(h.toString("hex"))' "your-new-passphrase"
-```
-
-Paste the output into `owner.hash` in `js/config.js` (and change `owner.salt` if you like — changing either signs out existing sessions). To change the owner name, edit `owner.name`; the studio, comments and README references read from that config value.
+Owner access uses verified Google sign-in and server-side role checks. Do not add owner emails, passphrases, API tokens, or other credentials to public files or ZIP archives. Store `OWNER_EMAIL` as a Cloudflare secret and appoint additional owners from Owner Studio.
 
 ## Site name, home entry & install
 
 - The home page is `index.html` (the site root `/` serves it). Visitors always land on the public home page; nothing opens a login screen on first load.
 - The owner studio is only opened from the footer’s “Owner studio” link (`studio.html?login=1`). Visiting `studio.html` directly while signed out redirects to `index.html`.
 - Every page sets `<title>`, `application-name`, `og:site_name` and `apple-mobile-web-app-title` to **VOX**, and links `manifest.webmanifest` (name `VOX`, short name `VOX`, icons `assets/icon-192.png`, `assets/icon-512.png`, `assets/icon-maskable-512.png`). Use the browser’s **Add to Home Screen / Install app** option to save the site as **VOX** with the VOX icon.
+
+## Shared studio setup (Cloudflare)
+
+The root `_worker.js` handles the shared admin and post API. Before it can publish data, configure the existing `voxwebsite` Pages project:
+
+1. In Cloudflare, create a D1 database and run the SQL in `schema.sql`.
+2. In the Pages project, open **Settings → Bindings → Add → D1 database binding**. Use **`VOX_DB`** as the variable name and select that database, then redeploy.
+3. Under the project settings, add the `GOOGLE_CLIENT_ID` variable and the `OWNER_EMAIL` secret. Set the secret to the owner Google account email in lowercase.
+4. Deploy the project files, including `_worker.js` and `schema.sql`. Run the updated `schema.sql` against the same D1 database to create the `site_owners` table. An owner can then open **Manage site access**, enter the new Google account email, choose **Owner**, and select **Add access**.
+
+Only an owner can appoint or remove site owners and admins. Site admins can publish and delete shared posts; appointed owners can also manage site access. Owner access is verified server-side and is not based on a browser passphrase. The email used for the owner secret is never included in the public config.
 
 ## Deploying
 
@@ -108,17 +111,21 @@ Local MP4 demos work offline and when opening `index.html` directly, **but K-Dra
 ```
 vox-website/
 ├── index.html · post.html · hire.html · about.html · studio.html
+├── _worker.js                    Cloudflare Worker API for verified site admin + shared posts
+├── schema.sql                    D1 tables for admins and shared posts
 ├── manifest.webmanifest  web app name "VOX" + icons for Add to Home Screen / install
 ├── css/
+│   ├── motion.css       touch-aware menu, button and reveal animations
 │   ├── style.css        base layout, header, hero, cards, post page, footer
 │   ├── components.css   like/comment buttons, forms, comments, wall
 │   ├── pages.css        services, tiers, rate estimator, FAQ, profile, specs
 │   ├── plex-base.css    streaming-style reskin (tokens, buttons, tiles, all pages)
 │   ├── plex-video.css   poster covers, media chips, post video embeds, cinema overlay, YouTube facade, mini player, owner comment UI
 │   ├── plex-home.css    billboard + content rows on the home page
-│   └── studio.css       owner studio gate, composer and local post list
+│   ├── studio.css       studio gate, composer, admin controls and post list
+│   └── motion.css       touch-aware menu, button and reveal motion
 ├── js/
-│   ├── config.js        email, social links, owner access hash + optional owner email, Google client ID, rate estimator settings
+│   ├── config.js        email, social links, local owner fallback hash, Google client ID, rate estimator settings
 │   ├── posts.js         posts, cover art selection, seed comments
 │   ├── core.js          shared helpers, icons, cards, likes, comments, newsletter, SHA-256 + owner auth, Google sign-in, HTML sanitiser, local custom posts
 │   ├── video.js         shared video engine: cinema overlay, custom controls, YouTube trailers, mini player
@@ -180,7 +187,7 @@ Edit `js/config.js`:
 - `email` — where brief/contact mailto links go
 - `socials` — footer social links (replace the placeholder URLs)
 - `rates` — base fee, per-word rate, minimum words and multipliers used by the rate estimator
-- `owner` — name, optional Google email, passphrase salt/iterations/hash and session length for owner-only publishing (see “Access, Google sign-in & security” above)
+- `owner` — display name, owner display name; actual owner access is verified by the Worker (see “Access, Google sign-in & security” above)
 - `google.clientId` — Google OAuth Web client ID for commenting; leave empty for the local name-and-email sign-in dialog
 
 ### 4. Header search icon
@@ -191,9 +198,9 @@ The magnifier in the header jumps to the browse section and focuses the search b
 
 - **Email:** `hello@voxvoice.example` in `js/config.js` and the static `mailto:` fallback links in `hire.html` / `about.html`
 - **Social links:** placeholder URLs in `js/config.js`
-- **Owner passphrase:** default `autoroice-vox-2026` (hash in `js/config.js`) — change it before sharing the site, and replace the browser-side gate with server-side auth if real security is needed
+- **Owner access:** verified Google sign-in and Worker role checks; no public passphrase hash or owner email hash.
 - **Google sign-in:** `google.clientId` in `js/config.js` holds the live OAuth Web client ID, so real Google accounts are used for commenting (make sure `https://voxwebsite.pages.dev` and `https://wegalad-netizen.github.io` are listed under Authorized JavaScript origins in Google Cloud Console); see “Set up Google sign-in”
-- **Comments:** seed comments in `js/posts.js` are sample community feedback; new comments require Google sign-in (or the owner passphrase) and are stored in the visitor's browser only
+- **Comments:** seed comments in `js/posts.js` are sample community feedback; new comments require Google sign-in and are stored in the visitor's browser only
 - **Demos:** five Mixkit stock clips (silent B-roll) in `video/` and four official K-Drama YouTube trailers (third-party promo footage)
 - **Stats:** `120+` projects, `45+` characters, `6 yrs` on the home page (also `data-count` attributes)
 - **Testimonials:** three sample client quotes on `hire.html` (referencing the VOX team)
@@ -202,17 +209,18 @@ The magnifier in the header jumps to the browse section and focuses the search b
 
 ## How the interactive bits work (and their limits)
 
-This is a static site, so everything interactive is stored in the visitor's browser via `localStorage`:
+The site uses browser storage for visitor-only features and Cloudflare D1 for shared admin and post data:
 
 - `vox_likes` — liked posts (adds +1 to the starting like count)
 - `vox_comments` — comments posted by signed-in visitors and the owner (name, text, date, owner flag, optional https avatar URL — never email)
-- `vox_custom_posts` — posts published by the owner from `studio.html`
-- `vox_owner_session` / `vox_owner_guard` — owner passphrase session token + sign-in rate limit
+- `vox_custom_posts` — legacy posts published locally before shared publishing was added
+- Cloudflare D1 `admins` — site-wide admin appointments managed by the owner
+- Cloudflare D1 `posts` — shared posts published by the owner and admins
 - `vox_user_session` — Google (or local fallback) sign-in session for commenting: display name, email (kept local, never rendered on comments), optional avatar URL and expiry
 - `vox_newsletter` — newsletter signups
 - `vox_projects` — project brief drafts on the hire page
 
-Comments, owner-published posts, briefs, likes and newsletter signups are therefore **local-only features** — other visitors won't see them. The brief and contact forms open the visitor's email app with a prefilled message (`mailto:`), which is how messages actually reach you. To make an owner-published post visible to every visitor, add it to `js/posts.js` or connect a backend.
+Comments, briefs, likes and newsletter signups remain **local-only features**. Site posts and admin appointments are shared through D1 when the Cloudflare binding is configured. The brief and contact forms open the visitor's email app with a prefilled message (`mailto:`).
 
 Video playback notes:
 
@@ -220,13 +228,12 @@ Video playback notes:
 - K-Drama trailers are streamed by YouTube inside an iframe (`youtube-nocookie.com`). Playback requires internet access, and embedding must be allowed for that video (the four current trailers are embeddable). If YouTube is blocked or the embed errors, a toast points visitors to the "Watch on YouTube" link.
 - Muted billboard background videos pause when the tab is hidden, when the visitor hovers/focuses the billboard, when the cinema overlay is open, and when `prefers-reduced-motion` is on.
 
-When you're ready for real public interaction, swap in a hosted service:
+For other shared interactions, these remain future options:
 
-- **Comments:** the static site gates commenting in the browser (Google sign-in or local name-and-email sign-in, owner passphrase); for real multi-user comments with server-verified identity use Giscus (GitHub Discussions) or Utterances, or add a backend that verifies Google ID tokens and stores comments
-- **Owner-only publishing (real security):** replace the client-side passphrase gate with server-side auth (verify the Google ID token on a server, Netlify Identity, Supabase Auth, GitHub OAuth CMS such as Decap/Tina, or your own API) so posts and comments are enforced on the server, not in JavaScript
+- **Comments:** use a hosted comment service or add server-side comment storage if comments should be shared between visitors
 - **Forms (brief / contact / newsletter):** Formspree, Getform, Basin or Netlify Forms — replace the `mailto:` submit handlers in `js/hire.js`, `js/about.js`, and `js/core.js`
 - **Video hosting:** your own MP4s on the static host (or a CDN / Mux / Cloudflare Stream) for local posts; replace the Mixkit clips first
-- **Full backend:** Supabase, Firebase, or a small serverless API if you want accounts, real like counts, stored briefs and shared posts/comments
+- **More shared features:** extend the Cloudflare Worker and D1 schema for shared comments, likes, briefs and newsletter signups
 
 ## Logo
 

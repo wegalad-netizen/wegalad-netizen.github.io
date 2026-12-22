@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS admins (
+  email TEXT PRIMARY KEY NOT NULL,
+  added_at TEXT NOT NULL,
+  added_by TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS posts (
+  slug TEXT PRIMARY KEY NOT NULL,
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS site_owners (
+  email TEXT PRIMARY KEY NOT NULL,
+  added_at TEXT NOT NULL,
+  added_by TEXT NOT NULL
+);

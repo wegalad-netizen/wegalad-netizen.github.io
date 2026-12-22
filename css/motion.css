@@ -1,0 +1,88 @@
+/* VOX motion polish: short, compositor-friendly transitions with reduced-motion support. */
+:root {
+  --motion-ease: cubic-bezier(0.22, 0.75, 0.25, 1);
+  --motion-spring: cubic-bezier(0.2, 1.25, 0.35, 1);
+}
+
+.card-media { will-change: auto; }
+
+.nav-links {
+  transition: opacity 240ms var(--motion-ease), transform 320ms var(--motion-ease);
+}
+.nav-links a,
+.nav-toggle,
+.nav-toggle .bars,
+.nav-toggle .bars::before,
+.nav-toggle .bars::after,
+.btn,
+.icon-btn,
+.chip,
+.pill-link {
+  transition-timing-function: var(--motion-ease);
+}
+.nav-toggle .bars,
+.nav-toggle .bars::before,
+.nav-toggle .bars::after {
+  transition-duration: 280ms;
+}
+
+@media (max-width: 880px) {
+  .nav-links {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .nav-links.open > li {
+    animation: menuLinkIn 300ms var(--motion-ease) both;
+  }
+  .nav-links.open > li:nth-child(1) { animation-delay: 20ms; }
+  .nav-links.open > li:nth-child(2) { animation-delay: 50ms; }
+  .nav-links.open > li:nth-child(3) { animation-delay: 80ms; }
+  .nav-links.open > li:nth-child(4) { animation-delay: 110ms; }
+  .nav-links.open > li:nth-child(5) { animation-delay: 140ms; }
+  .nav-links.open > li:nth-child(6) { animation-delay: 170ms; }
+  .nav-links.open > li:nth-child(7) { animation-delay: 200ms; }
+  .nav-links.open > li:nth-child(8) { animation-delay: 230ms; }
+}
+
+@keyframes menuLinkIn {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.nav-toggle:active:not(:disabled),
+.chip:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: 100ms;
+}
+
+.reveal.in {
+  animation-duration: 680ms;
+  animation-timing-function: var(--motion-ease);
+}
+
+/* Keep hover motion for devices with a real hover pointer. */
+@media (hover: hover) and (pointer: fine) {
+  .card-media { will-change: auto; }
+  .card:hover .card-media,
+  .card:focus-within .card-media { will-change: transform; }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .card:hover .card-media,
+  .card:hover .cover,
+  .card:hover .cover .glyph {
+    transform: none;
+  }
+  .card:hover .card-media { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .nav-links.open > li { animation: none; }
+  .btn:active:not(:disabled),
+  .icon-btn:active:not(:disabled),
+  .nav-toggle:active:not(:disabled),
+  .chip:active:not(:disabled) { transform: none; }
+}

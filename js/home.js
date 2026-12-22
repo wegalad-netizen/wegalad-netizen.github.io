@@ -8,7 +8,6 @@
   } = A;
 
   const BB_DUR = 7000;
-  const FILTER_CATS = Array.from(new Set(sortedPosts().map((p) => p.category)));
   const state = { cat: "All", q: "" };
   let setCategory = function () {};
   let focusSearch = function () {};
@@ -271,7 +270,7 @@
     const gridEl = $("#posts-grid"), chipsEl = $("#category-chips"), searchEl = $("#post-search"), countEl = $("#post-count");
     if (!gridEl) return;
 
-    const cats = ["All", ...FILTER_CATS];
+    const cats = ["All", ...Array.from(new Set(posts.map((p) => p.category)))];
 
     function apply() {
       const list = posts.filter((p) => {
@@ -361,5 +360,5 @@
     if (wallEl) renderWall(wallEl);
   }
 
-  document.addEventListener("DOMContentLoaded", initHome);
+  document.addEventListener("DOMContentLoaded", () => { A.loadSharedPosts().then(initHome); });
 })();

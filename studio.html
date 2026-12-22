@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Owner Studio — VOX</title>
-  <meta name="description" content="Restricted owner studio for VOX. Only autoroice dev can publish posts.">
+  <meta name="description" content="Restricted VOX publishing studio for appointed owners and admins.">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0b0b0b">
   <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -16,7 +16,7 @@
   <meta property="og:site_name" content="VOX">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Owner Studio — VOX">
-  <meta property="og:description" content="Restricted owner studio for VOX. Only autoroice dev can publish posts.">
+  <meta property="og:description" content="Restricted VOX publishing studio for appointed owners and admins.">
   <meta name="twitter:card" content="summary">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="css/pages.css">
   <link rel="stylesheet" href="css/plex-base.css">
   <link rel="stylesheet" href="css/plex-video.css">
+  <link rel="stylesheet" href="css/motion.css">
   <link rel="stylesheet" href="css/studio.css">
 </head>
 <body data-page="studio">
@@ -48,6 +49,7 @@
         <li><a href="index.html#demos" data-nav="demos">Demos</a></li>
         <li><a href="hire.html" data-nav="hire">Hire VOX</a></li>
         <li><a href="about.html" data-nav="about">About</a></li>
+        <li><a href="studio.html?login=1" data-nav="studio">Owner studio</a></li>
         <li class="nav-spacer" aria-hidden="true"></li>
         <li><a class="nav-icon" href="index.html#browse" data-nav-search aria-label="Search demos" title="Search demos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a></li>
         <li><a href="hire.html#brief" class="nav-cta">Post a project</a></li>
@@ -61,7 +63,7 @@
       <div class="container">
         <p class="eyebrow hero-anim" style="--ad:0ms"><span class="dot"></span> Owner studio · Restricted access</p>
         <h1 class="hero-anim" style="--ad:90ms">Publish as <span class="grad">autoroice dev</span>.</h1>
-        <p class="hero-anim" style="--ad:180ms">Only <strong data-owner-name>autoroice dev</strong> can post content on VOX. Unlock the studio to publish new demos and notes, or to reply in comment threads.</p>
+        <p class="hero-anim" style="--ad:180ms">Appointed owners and admins can publish posts for everyone. Sign in to manage shared content and studio access.</p>
       </div>
     </section>
 
@@ -73,29 +75,19 @@
         <div class="studio-gate form-card reveal" id="owner-gate" hidden>
           <p class="kicker">Owner sign-in</p>
           <h2>Unlock the studio</h2>
-          <p class="studio-lead">Only <strong data-owner-name>autoroice dev</strong> can publish posts on VOX. Sign in with the owner’s Google account (when configured) or enter the owner passphrase. Comments are open to anyone signed in with Google.</p>
+          <p class="studio-lead">The owner and appointed admins can publish posts for everyone. Sign in with the Google account appointed for this role. Comments are open to anyone signed in with Google.</p>
           <div class="google-slot" id="owner-google-slot"></div>
           <p class="form-hint" id="owner-google-hint" aria-live="polite" hidden></p>
           <button class="btn btn-ghost btn-sm" type="button" id="owner-google-signout" hidden>Sign out of Google</button>
-          <div class="auth-divider"><span>or use the owner passphrase</span></div>
-          <form id="owner-login-form" novalidate>
-            <div class="field">
-              <label for="owner-passphrase">Owner passphrase</label>
-              <input id="owner-passphrase" name="passphrase" type="password" autocomplete="current-password" maxlength="200" placeholder="Enter passphrase" required>
-            </div>
-            <div class="form-actions">
-              <button class="btn btn-primary btn-lg" type="submit">Unlock studio</button>
-              <span class="form-hint" id="owner-login-hint" aria-live="polite"></span>
-            </div>
-          </form>
-          <p class="studio-note">Sessions last 12 hours on this device and can be ended at any time. This browser-side gate is not server-side authentication — see the README for production options.</p>
+          <p class="studio-note">Owner and admin permissions are verified by the Cloudflare Worker. The owner email is stored as a Cloudflare secret.</p>
         </div>
 
         <!-- Owner panel (shown when signed in) -->
         <div id="studio-panel" hidden>
           <div class="owner-bar reveal">
+            <img id="owner-tech-logo" class="owner-tech-logo" src="assets/vox-technical-logo.jpg" alt="VOX Technical logo" hidden>
             <span class="avatar" data-owner-initials>AD</span>
-            <div class="owner-bar-id"><strong data-owner-name>autoroice dev</strong><span>Owner · signed in</span></div>
+            <div class="owner-bar-id"><strong data-owner-name>autoroice dev</strong><span id="studio-role-label">Owner · signed in</span></div>
             <div class="owner-bar-actions">
               <a class="btn btn-ghost btn-sm" href="index.html">View site</a>
               <button class="btn btn-ghost btn-sm" type="button" id="owner-logout">Sign out</button>
@@ -109,7 +101,7 @@
               <div class="form-grid">
                 <div class="field field-full">
                   <label for="post-title">Title</label>
-                  <input id="post-title" name="title" type="text" maxlength="120" placeholder="e.g. Studio Diary — A Week of Pickups" required>
+                  <input id="post-title" name="title" type="text" maxlength="120" minlength="3" placeholder="e.g. Studio Diary — A Week of Pickups" required>
                 </div>
                 <div class="field">
                   <label for="post-category">Category</label>
@@ -128,17 +120,17 @@
                 </div>
                 <div class="field field-full">
                   <label for="post-excerpt">Excerpt</label>
-                  <textarea id="post-excerpt" name="excerpt" rows="2" maxlength="400" placeholder="One or two lines shown on cards and the billboard…" required></textarea>
+                  <textarea id="post-excerpt" name="excerpt" rows="2" maxlength="400" minlength="10" placeholder="One or two lines shown on cards and the billboard…" required></textarea>
                 </div>
                 <div class="field field-full">
                   <label for="post-content">Content</label>
-                  <textarea id="post-content" name="content" rows="8" maxlength="40000" placeholder="<p>Write your post here…</p>" required></textarea>
-                  <small class="field-hint">Basic HTML is allowed: p, h2, h3, ul, ol, li, strong, em, blockquote and links. Everything else is stripped.</small>
+                  <textarea id="post-content" name="content" rows="8" maxlength="40000" minlength="10" placeholder="<p>Write your post here…</p>" required></textarea>
+                  <small class="field-hint">Add at least 10 readable characters (up to 40,000). Basic HTML is allowed: p, h2, h3, ul, ol, li, strong, em, blockquote and links. Everything else is stripped.</small>
                 </div>
                 <div class="field field-full">
-                  <label for="post-video">Video URL <span class="optional">optional</span></label>
-                  <input id="post-video" name="video" type="text" maxlength="500" placeholder="video/my-clip.mp4 or https://…">
-                  <small class="field-hint">MP4 path relative to the site (no “..”) or an https:// URL. Leave empty for a text post.</small>
+                  <label for="post-video">Video link <span class="optional">optional</span></label>
+                  <input id="post-video" name="video" type="url" maxlength="500" placeholder="YouTube link or direct MP4 link">
+                  <small class="field-hint">Paste a YouTube watch, Shorts, or youtu.be link, or a direct HTTPS MP4 link. YouTube links open in the site player.</small>
                 </div>
                 <div class="field">
                   <label for="post-poster">Poster image URL <span class="optional">optional</span></label>
@@ -152,14 +144,31 @@
             </form>
 
             <aside class="studio-side">
+              <div class="side-card reveal owner-admin-card" id="owner-admin-card" hidden>
+                <h3>Manage site access</h3>
+                <p>Admins can publish and delete posts. Owners can also appoint or remove admins and owners.</p>
+                <form id="admin-form" class="admin-form" novalidate>
+                  <div class="field">
+                    <label for="admin-email">Google account email</label>
+                    <input id="admin-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="admin@example.com" required>
+                  </div>
+                  <div class="field">
+                    <label for="admin-role">Access level</label>
+                    <select id="admin-role" name="role"><option value="admin">Site admin</option><option value="owner">Owner</option></select>
+                  </div>
+                  <button class="btn btn-primary btn-sm" type="submit">Add access</button>
+                  <span class="form-hint" id="admin-hint" aria-live="polite"></span>
+                </form>
+                <ul class="studio-admin-list" id="studio-admins"></ul>
+              </div>
               <div class="side-card reveal">
-                <h3>How publishing works</h3>
-                <p>Posts you publish here are saved in this browser’s <code>localStorage</code> and appear immediately on the home page and post pages. Other visitors won’t see them until you add them to <code>js/posts.js</code> or connect a backend.</p>
+                <h3>Shared publishing</h3>
+                <p>Posts are stored in the site database and appear for every visitor. Admins can publish and delete posts. Owners can manage site access and posts.</p>
                 <p class="studio-note">Signed in as <strong data-owner-name>autoroice dev</strong>. Sign out when you’re done on a shared device.</p>
               </div>
               <div class="side-card reveal" style="--d:80ms">
-                <h3>Your local posts</h3>
-                <p class="saved-empty" id="studio-posts-empty">Nothing published from this browser yet.</p>
+                <h3>Site posts</h3>
+                <p class="saved-empty" id="studio-posts-empty">No custom posts have been published yet.</p>
                 <ul class="studio-post-list" id="studio-posts"></ul>
               </div>
             </aside>

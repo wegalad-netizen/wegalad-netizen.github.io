@@ -100,88 +100,16 @@
 
   const toHex = (bytes) => Array.from(bytes).map((x) => x.toString(16).padStart(2, "0")).join("");
 
-  function hashPassphrase(pass, salt, iterations) {
-    let digest = sha256Bytes(utf8Bytes(salt + ":" + pass));
-    for (let i = 1; i < iterations; i++) digest = sha256Bytes(digest);
-    return toHex(digest);
-  }
-
-  function randomHex(n) {
-    const bytes = new Uint8Array(n);
-    try {
-      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
-      else for (let i = 0; i < n; i++) bytes[i] = Math.floor(Math.random() * 256);
-    } catch (e) { for (let i = 0; i < n; i++) bytes[i] = Math.floor(Math.random() * 256); }
-    return toHex(bytes);
-  }
-
   /* ---------------- owner access ---------------- */
   const ownerCfg = CFG.owner || {};
   const OWNER_NAME = String(ownerCfg.name || "autoroice dev");
-  const OWNER_SALT = String(ownerCfg.salt || "");
-  const OWNER_HASH = String(ownerCfg.hash || "").toLowerCase();
-  const OWNER_ITER = Math.max(1000, Math.min(100000, parseInt(ownerCfg.iterations, 10) || 6000));
-  const OWNER_HOURS = Math.max(1, Math.min(168, Number(ownerCfg.sessionHours) || 12));
-  const OWNER_SESSION_KEY = "vox_owner_session";
-  const OWNER_GUARD_KEY = "vox_owner_guard";
-  const OWNER_MAX_FAILS = 5;
-  const OWNER_LOCK_MS = 30000;
-
-  function ownerToken(exp, nonce) {
-    return toHex(sha256Bytes(utf8Bytes(OWNER_HASH + ":" + exp + ":" + nonce)));
-  }
-
-  function ownerSession() {
-    const s = store.get(OWNER_SESSION_KEY, null);
-    if (!s || typeof s !== "object") return null;
-    if (typeof s.exp !== "number" || typeof s.nonce !== "string" || typeof s.token !== "string") return null;
-    if (Date.now() > s.exp || s.token !== ownerToken(s.exp, s.nonce)) {
-      store.remove(OWNER_SESSION_KEY);
-      return null;
-    }
-    return s;
-  }
-
-  /* Google sign-in can also unlock owner access when owner.email matches. */
-  function isOwnerViaGoogle() {
-    const email = ownerEmail();
-    const user = currentUser();
-    return !!(email && user && !user.local && user.emailVerified && user.email.toLowerCase() === email);
-  }
-
-  const isOwner = () => !!ownerSession() || isOwnerViaGoogle();
-
-  function ownerLogin(pass) {
-    if (!OWNER_HASH || !OWNER_SALT) return { ok: false, error: "Owner access is not configured." };
-    const now = Date.now();
-    const guardRaw = store.get(OWNER_GUARD_KEY, null);
-    const guard = guardRaw && typeof guardRaw === "object" ? guardRaw : { fails: 0, lockUntil: 0 };
-    if (typeof guard.lockUntil === "number" && guard.lockUntil > now) {
-      return { ok: false, error: "Too many attempts. Try again in " + Math.ceil((guard.lockUntil - now) / 1000) + "s." };
-    }
-    const digest = hashPassphrase(String(pass || ""), OWNER_SALT, OWNER_ITER);
-    let diff = digest.length ^ OWNER_HASH.length;
-    const len = Math.max(digest.length, OWNER_HASH.length);
-    for (let i = 0; i < len; i++) diff |= (digest.charCodeAt(i) || 0) ^ (OWNER_HASH.charCodeAt(i) || 0);
-    if (diff === 0) {
-      store.set(OWNER_GUARD_KEY, { fails: 0, lockUntil: 0 });
-      const exp = now + OWNER_HOURS * 3600000;
-      const nonce = randomHex(16);
-      store.set(OWNER_SESSION_KEY, { exp, nonce, token: ownerToken(exp, nonce) });
-      try { window.dispatchEvent(new CustomEvent("vox:owner-change")); } catch (e) { /* ignore */ }
-      return { ok: true };
-    }
-    const fails = (Number(guard.fails) || 0) + 1;
-    if (fails >= OWNER_MAX_FAILS) {
-      store.set(OWNER_GUARD_KEY, { fails: 0, lockUntil: now + OWNER_LOCK_MS });
-      return { ok: false, error: "Too many attempts. Locked for " + Math.round(OWNER_LOCK_MS / 1000) + " seconds." };
-    }
-    store.set(OWNER_GUARD_KEY, { fails, lockUntil: 0 });
-    return { ok: false, error: "Incorrect passphrase. " + (OWNER_MAX_FAILS - fails) + " attempt" + (OWNER_MAX_FAILS - fails === 1 ? "" : "s") + " left." };
-  }
+  const isOwnerViaGoogle = () => currentSiteRole === "owner";
+  const isOwner = isOwnerViaGoogle;
+  const hasStudioAccess = () => isOwner() || currentSiteRole === "admin";
+  const isSiteOwner = isOwner;
 
   function ownerLogout() {
-    store.remove(OWNER_SESSION_KEY);
+    store.remove("vox_owner_session");
     try { window.dispatchEvent(new CustomEvent("vox:owner-change")); } catch (e) { /* ignore */ }
   }
 
@@ -190,6 +118,10 @@
      ============================================================ */
   const USER_SESSION_KEY = "vox_user_session";
   const USER_SESSION_DAYS = 7;
+  let currentGoogleCredential = "";
+  let currentSiteRole = "visitor";
+  let sharedPostsCache = [];
+  let sharedPostsLoaded = false;
   const GOOGLE_G_ICON = '<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
   function googleClientId() {
@@ -199,10 +131,6 @@
   }
 
   const googleConfigured = () => !!googleClientId();
-
-  function ownerEmail() {
-    return String((CFG.owner && CFG.owner.email) || "").trim().toLowerCase();
-  }
 
   function base64UrlDecode(str) {
     const b64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
@@ -264,6 +192,8 @@
   }
 
   function signOutUser() {
+    currentGoogleCredential = "";
+    currentSiteRole = "visitor";
     store.remove(USER_SESSION_KEY);
     try {
       if (window.google && window.google.accounts && window.google.accounts.id && window.google.accounts.id.disableAutoSelect) {
@@ -297,6 +227,8 @@
     });
     if (!user || !user.email) return { ok: false, error: "Google account details were incomplete." };
     if (!setUserSession(user, payload.exp * 1000)) return { ok: false, error: "Could not save your session in this browser." };
+    currentGoogleCredential = String(credential || "");
+    refreshSiteRole().then(() => emitAuthChange());
     return { ok: true, user };
   }
 
@@ -541,23 +473,92 @@
     if (title.length < 3 || excerpt.length < 5 || !content) return null;
     const category = ALLOWED_CATS.includes(raw.category) ? raw.category : "Updates";
     const video = safeMediaUrl(raw.video);
+    const youtube = /^[A-Za-z0-9_-]{11}$/.test(String(raw.youtube || "")) ? String(raw.youtube) : "";
     const poster = safeMediaUrl(raw.poster);
     const duration = Math.max(0, Math.min(86400, Number(raw.duration) || 0));
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || "")) ? String(raw.date) : new Date().toISOString().slice(0, 10);
     const cover = /^cover-[1-6]$/.test(String(raw.cover || "")) ? String(raw.cover) : "cover-1";
     const glyph = String(raw.glyph || "VX").replace(/[^A-Za-z0-9!?&]/g, "").slice(0, 2) || "VX";
     return {
-      slug, title, excerpt, category, type: video ? "video" : "update", date,
-      video: video || null, youtube: null, poster: poster || null,
-      duration: video ? duration : 0, credit: null, cover, glyph,
-      likes: 0, comments: [], content, custom: true, author: OWNER_NAME,
+      slug, title, excerpt, category, type: (video || youtube) ? "video" : "update", date,
+      video: video || null, youtube: youtube || null, poster: poster || null,
+      duration: (video || youtube) ? duration : 0, credit: null, cover, glyph,
+      likes: 0, comments: [], content, custom: true, author: String(raw.author || OWNER_NAME).slice(0, 60),
     };
   }
 
-  function customPosts() {
+  function localCustomPosts() {
     const raw = store.get(CUSTOM_POSTS_KEY, []);
     if (!Array.isArray(raw)) return [];
     return raw.map(normalizeCustomPost).filter(Boolean).slice(0, MAX_CUSTOM_POSTS);
+  }
+
+  function customPosts() {
+    const remote = sharedPostsCache;
+    const remoteSlugs = new Set(remote.map((post) => post.slug));
+    return remote.concat(localCustomPosts().filter((post) => !remoteSlugs.has(post.slug)));
+  }
+
+  async function loadSharedPosts() {
+    try {
+      const response = await fetch("/api/posts", { headers: { accept: "application/json" }, cache: "no-store" });
+      if (!response.ok) return false;
+      const data = await response.json();
+      if (!data.configured) return false;
+      sharedPostsCache = (Array.isArray(data.posts) ? data.posts : []).map(normalizeCustomPost).filter(Boolean).map((post) => ({ ...post, shared: true })).slice(0, MAX_CUSTOM_POSTS);
+      sharedPostsLoaded = true;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  async function apiRequest(path, options = {}) {
+    if (!currentGoogleCredential) throw new Error("Sign in with Google again to use shared studio access.");
+    const headers = new Headers(options.headers || {});
+    headers.set("authorization", "Bearer " + currentGoogleCredential);
+    if (options.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+    const response = await fetch(path, { ...options, headers, cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "The server could not complete that action.");
+    return data;
+  }
+
+  async function refreshSiteRole() {
+    try {
+      const data = await apiRequest("/api/session");
+      currentSiteRole = data.role || "visitor";
+    } catch (e) { currentSiteRole = "visitor"; }
+    try { window.dispatchEvent(new CustomEvent("vox:owner-change")); } catch (e) { /* ignore */ }
+    return currentSiteRole;
+  }
+
+  async function publishSitePost(input) {
+    const data = await apiRequest("/api/posts", { method: "POST", body: JSON.stringify(input || {}) });
+    const basePost = normalizeCustomPost(data.post);
+    const normalized = basePost ? { ...basePost, shared: true } : null;
+    if (!normalized) throw new Error("The server returned an invalid post.");
+    sharedPostsCache = [normalized].concat(sharedPostsCache.filter((post) => post.slug !== normalized.slug)).slice(0, MAX_CUSTOM_POSTS);
+    sharedPostsLoaded = true;
+    try { window.dispatchEvent(new CustomEvent("vox:posts-change")); } catch (e) { /* ignore */ }
+    return normalized;
+  }
+
+  async function deleteSitePost(slug) {
+    await apiRequest("/api/posts/" + encodeURIComponent(slug), { method: "DELETE" });
+    sharedPostsCache = sharedPostsCache.filter((post) => post.slug !== slug);
+    try { window.dispatchEvent(new CustomEvent("vox:posts-change")); } catch (e) { /* ignore */ }
+  }
+
+  async function listSiteAdmins() {
+    const data = await apiRequest("/api/admins");
+    return Array.isArray(data.admins) ? data.admins : [];
+  }
+
+  async function appointSiteAdmin(email, role = "admin") {
+    await apiRequest("/api/admins", { method: "POST", body: JSON.stringify({ email, role }) });
+  }
+
+  async function removeSiteAdmin(email) {
+    await apiRequest("/api/admins", { method: "DELETE", body: JSON.stringify({ email }) });
   }
 
   const allPosts = () => customPosts().concat(POSTS);
@@ -955,7 +956,7 @@
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
 
-    const pageMap = { home: "home", post: "demos", hire: "hire", about: "about" };
+    const pageMap = { home: "home", post: "demos", hire: "hire", about: "about", studio: "studio" };
     const active = pageMap[page];
     $$(".nav-links a[data-nav]").forEach((a) => { if (a.dataset.nav === active) a.classList.add("active"); });
 
@@ -1058,11 +1059,12 @@
     localComments, getComments, commentCount,
     coverHTML, creditHTML, makeVideoEmbed, makeCard, makeFeatured,
     observeReveals, initCounters,
-    ownerName: OWNER_NAME, isOwner, ownerLogin, ownerLogout, isOwnerViaGoogle,
+    ownerName: OWNER_NAME, isOwner, hasStudioAccess, isSiteOwner, siteRole: () => currentSiteRole, ownerLogout, isOwnerViaGoogle,
     googleConfigured, googleClientId, currentUser, currentCommenter, localSignIn,
     handleGoogleCredential, signOutUser, openSignIn, mountGoogleButton,
     sanitizeHTML, safeMediaUrl, safeHref,
-    customPosts, allPosts, addCustomPost, deleteCustomPost,
+    customPosts, allPosts, addCustomPost, deleteCustomPost, loadSharedPosts, apiRequest, refreshSiteRole,
+    publishSitePost, deleteSitePost, listSiteAdmins, appointSiteAdmin, removeSiteAdmin,
   };
 
   document.addEventListener("DOMContentLoaded", () => {

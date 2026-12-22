@@ -53,6 +53,16 @@
   background: #151515;
 }
 
+.owner-tech-logo {
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  object-fit: contain;
+  border-radius: 14px;
+  background: #050608;
+  border: 1px solid rgba(255, 255, 255, .12);
+}
+
 .owner-bar .avatar {
   width: 42px;
   height: 42px;
@@ -259,3 +269,9 @@
     margin-left: 0;
   }
 }
+
+.owner-admin-card[hidden] { display: none; }
+.admin-form { display: grid; gap: 0.75rem; margin: 1rem 0; }
+.studio-admin-list { display: grid; gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+.studio-admin-list li { align-items: center; display: flex; gap: 0.75rem; justify-content: space-between; overflow-wrap: anywhere; }
+.studio-admin-list .admin-email { font-size: 0.9rem; }
