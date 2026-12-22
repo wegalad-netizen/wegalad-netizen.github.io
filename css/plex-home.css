@@ -640,3 +640,34 @@
 .suggest-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest-text small { color: var(--faint); }
 @media (max-width: 640px) { .browse-tools { margin-left: 0; } .top10-num { font-size: 3.4rem; } }
+
+/* Card bookmark + NEW badge + trending/letters */
+.bm-btn {
+  position: absolute; top: 10px; right: 10px; z-index: 6; width: 34px; height: 34px; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(10,10,10,.55); color: #fff; cursor: pointer;
+  backdrop-filter: blur(6px); transition: transform .18s ease, background .18s ease, color .18s ease, border-color .18s ease;
+}
+.bm-btn svg { width: 16px; height: 16px; }
+.bm-btn:hover { transform: scale(1.1); border-color: var(--accent-2); }
+.bm-btn.active { background: var(--accent-2); color: #141414; border-color: var(--accent-2); }
+.new-badge {
+  position: absolute; top: 48px; right: 12px; z-index: 6; padding: 3px 8px; border-radius: 6px;
+  background: #e50914; color: #fff; font-size: .66rem; font-weight: 800; letter-spacing: .08em;
+  box-shadow: 0 6px 18px -6px rgba(229,9,20,.8); animation: newPulse 1.6s ease-in-out infinite;
+}
+@keyframes newPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.trend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; }
+.trend-label { color: var(--faint); font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-right: 2px; }
+.trend-chip {
+  padding: 6px 12px; border-radius: 999px; border: 1px solid #333; background: #181818; color: var(--muted);
+  font: inherit; font-size: .82rem; cursor: pointer; transition: color .2s ease, border-color .2s ease, transform .2s ease;
+}
+.trend-chip:hover { color: var(--accent-2); border-color: var(--accent-2); transform: translateY(-1px); }
+.letter-row { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.letter-chip {
+  min-width: 32px; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid #2e2e2e; background: #151515;
+  color: var(--muted); font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; transition: all .18s ease;
+}
+.letter-chip:hover { color: var(--text); border-color: #555; }
+.letter-chip.active { background: var(--accent-2); border-color: var(--accent-2); color: #141414; }
+@media (prefers-reduced-motion: reduce) { .new-badge { animation: none; } .bm-btn:hover, .trend-chip:hover { transform: none; } }

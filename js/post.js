@@ -241,10 +241,22 @@
     actionsEl.className = "post-actions";
     actionsEl.innerHTML = `
       ${likeButtonHTML(post, "like-btn-lg")}
-      <button class="pill-link${A.inMyList(post.slug) ? " active" : ""}" type="button" data-mylist aria-pressed="${A.inMyList(post.slug)}">${ICON.bookmark}<span>${A.inMyList(post.slug) ? "In My List" : "My List"}</span></button>
+      <button class="pill-link${A.inMyList(post.slug) ? " active" : ""}" type="button" data-mylist data-mylist-slug="${esc(post.slug)}" aria-pressed="${A.inMyList(post.slug)}">${ICON.bookmark}<span>${A.inMyList(post.slug) ? "In My List" : "My List"}</span></button>
+      ${isVideoPost ? `<button class="pill-link" type="button" data-theater aria-pressed="false">${ICON.fullscreen}<span>Theater</span></button>` : ""}
+      ${isVideoPost && !isYouTube(post) && post.video ? `<a class="pill-link" href="${esc(post.video)}" download>${ICON.download}<span>Download</span></a>` : ""}
       <a class="pill-link" href="#comments-section">${ICON.comment}<span>${totalComments} comments</span></a>
       <button class="pill-link" type="button" data-copy-link>${ICON.copy}<span>Copy link</span></button>`;
     (isVideoPost ? playerEl : coverEl).insertAdjacentElement("afterend", actionsEl);
+    const theaterBtn = actionsEl.querySelector("[data-theater]");
+    if (theaterBtn) {
+      const setTheater = (on) => {
+        document.body.classList.toggle("lights-off", on);
+        theaterBtn.setAttribute("aria-pressed", String(on));
+        theaterBtn.classList.toggle("active", on);
+      };
+      theaterBtn.addEventListener("click", () => setTheater(!document.body.classList.contains("lights-off")));
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") setTheater(false); });
+    }
     const myBtn = actionsEl.querySelector("[data-mylist]");
     if (myBtn) myBtn.addEventListener("click", () => {
       const on = A.toggleMyList(post.slug);
@@ -269,17 +281,26 @@
         <span class="up-next-label">Up next</span>
         <a class="up-next-title" href="post.html?slug=${esc(nextPost.slug)}">${esc(nextPost.title)}</a>
         <span class="up-next-count" aria-live="polite"></span>
+        <button class="btn btn-ghost btn-sm" type="button" data-up-autoplay>Autoplay: ${A.store.get("vox_autoplay", true) ? "On" : "Off"}</button>
         <button class="btn btn-ghost btn-sm" type="button" data-up-cancel>Stay here</button>`;
       actionsEl.insertAdjacentElement("afterend", upEl);
       const cancelBtn = upEl.querySelector("[data-up-cancel]");
       if (cancelBtn) cancelBtn.addEventListener("click", cancelUpNext);
+      const autoBtn = upEl.querySelector("[data-up-autoplay]");
+      if (autoBtn) autoBtn.addEventListener("click", () => {
+        const next = !A.store.get("vox_autoplay", true);
+        A.store.set("vox_autoplay", next);
+        autoBtn.textContent = "Autoplay: " + (next ? "On" : "Off");
+        if (!next) cancelUpNext();
+        toast(next ? "Autoplay on — next title starts automatically." : "Autoplay off.");
+      });
     }
     function cancelUpNext() {
       if (upTimer) { clearInterval(upTimer); upTimer = null; }
       upEl.hidden = true;
     }
     function showUpNext() {
-      if (!nextPost || A.reduceMotion) return;
+      if (!nextPost || A.reduceMotion || !A.store.get("vox_autoplay", true)) return;
       cancelUpNext();
       let n = 5;
       const countEl = upEl.querySelector(".up-next-count");

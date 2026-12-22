@@ -1440,3 +1440,11 @@ body.auth-open {
 .pn-link:hover { border-color: rgba(249, 190, 3, 0.5); }
 .pn-next { text-align: right; align-items: flex-end; }
 @media (max-width: 640px) { .prev-next { grid-template-columns: 1fr; } .pn-next { text-align: left; align-items: flex-start; } }
+
+/* Theater (lights-off) mode */
+body.lights-off { overflow: hidden; }
+body.lights-off #post-player {
+  position: fixed; inset: 0; z-index: 1200; background: #000; display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+body.lights-off #post-player .post-video { width: min(1150px, 96vw); }
+body.lights-off #post-player video { width: 100%; max-height: 88vh; background: #000; }

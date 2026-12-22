@@ -8,7 +8,7 @@
   } = A;
 
   const BB_DUR = 7000;
-  const state = { cat: "All", q: "", sort: "new" };
+  const state = { cat: "All", q: "", sort: "new", type: "all", letter: "all" };
   let setCategory = function () {};
   let focusSearch = function () {};
 
@@ -193,11 +193,13 @@
     if (!rowsEl) return;
     const videoPosts = posts.filter(hasVideo);
     const trending = posts.slice().sort((a, b) => (A.likeCount(b) - A.likeCount(a)) || String(b.date).localeCompare(String(a.date)));
+    const byComments = posts.slice().sort((a, b) => (A.commentCount(b) - A.commentCount(a)) || String(b.date).localeCompare(String(a.date)));
 
     const configs = [
       { id: "latest", title: "Latest drops", items: videoPosts, target: "All" },
       { id: "kdrama", title: "K-Drama spotlight", items: posts.filter((p) => p.category === "K-Drama"), target: "K-Drama" },
       { id: "trending", title: "Trending now", items: trending, target: "All" },
+      { id: "discussed", title: "Most discussed", items: byComments, target: "All" },
       { id: "commercial", title: "Commercial & brand spots", items: posts.filter((p) => p.category === "Commercial"), target: "Commercial" },
       { id: "stories", title: "Stories, characters & booth notes", items: posts.filter((p) => ["Character", "Narration", "Audio Drama", "Updates"].includes(p.category)), target: "All" },
     ].filter((r) => r.items.length);
@@ -244,6 +246,16 @@
         </div>
         <div class="row-track" data-row-track>${r.items.map((p, i) => makeCard(p, i)).join("")}</div>
       </section>`).join("");
+
+    const contHead = $('[data-row="continue"] .row-head', rowsEl);
+    if (contHead && continueItems.length) {
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "btn btn-ghost btn-sm";
+      clearBtn.dataset.clearHistory = "1";
+      clearBtn.textContent = "Clear";
+      contHead.appendChild(clearBtn);
+    }
 
     $$(".row", rowsEl).forEach((row) => {
       const track = $("[data-row-track]", row);
@@ -308,9 +320,11 @@
     function apply() {
       let list = posts.filter((p) => {
         const inCat = state.cat === "All" || p.category === state.cat;
+        const inType = state.type === "all" || (state.type === "video" ? hasVideo(p) : !hasVideo(p));
+        const inLetter = state.letter === "all" || (state.letter === "#" ? !/^[a-z]/i.test(p.title) : p.title.toLowerCase().startsWith(state.letter));
         const credit = p.credit ? p.credit.title + " " + p.credit.source : "";
         const hay = (p.title + " " + p.excerpt + " " + p.category + " " + (p.glyph || "") + " " + credit).toLowerCase();
-        return inCat && (!state.q || hay.includes(state.q));
+        return inCat && inType && inLetter && (!state.q || hay.includes(state.q));
       });
       if (state.sort === "liked") list = list.slice().sort((a, b) => (A.likeCount(b) - A.likeCount(a)) || String(b.date).localeCompare(String(a.date)));
       else if (state.sort === "az") list = list.slice().sort((a, b) => a.title.localeCompare(b.title));
@@ -369,10 +383,43 @@
             <option value="short">Shortest</option>
           </select>
         </label>
+        <label class="sort-wrap">Type
+          <select id="post-type" aria-label="Filter by type">
+            <option value="all">All titles</option>
+            <option value="video">Video only</option>
+            <option value="note">Booth notes</option>
+          </select>
+        </label>
         <button class="btn btn-ghost btn-sm" type="button" id="surprise-btn">${ICON.dice}<span>Surprise me</span></button>`;
       controlsEl.appendChild(tools);
+      const trend = document.createElement("div");
+      trend.className = "trend-row";
+      trend.innerHTML = '<span class="trend-label">Trending searches</span>' + ["K-Drama", "brand", "narration", "character", "booth"].map((t) => `<button type="button" class="trend-chip" data-trend="${esc(t)}">${esc(t)}</button>`).join("");
+      controlsEl.appendChild(trend);
+      trend.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-trend]");
+        if (!chip || !searchEl) return;
+        searchEl.value = chip.dataset.trend;
+        state.q = chip.dataset.trend.toLowerCase();
+        apply();
+      });
+      const letters = document.createElement("div");
+      letters.className = "letter-row";
+      letters.setAttribute("aria-label", "Filter by first letter");
+      const letterList = ["all", "#"].concat("abcdefghijklmnopqrstuvwxyz".split(""));
+      letters.innerHTML = letterList.map((l) => `<button type="button" class="letter-chip${l === "all" ? " active" : ""}" data-letter="${l}">${l === "all" ? "All" : (l === "#" ? "#" : l.toUpperCase())}</button>`).join("");
+      controlsEl.appendChild(letters);
+      letters.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-letter]");
+        if (!b) return;
+        state.letter = b.dataset.letter;
+        $$(".letter-chip", letters).forEach((c) => c.classList.toggle("active", c === b));
+        apply();
+      });
       const sortEl = tools.querySelector("#post-sort");
       if (sortEl) sortEl.addEventListener("change", () => { state.sort = sortEl.value; apply(); });
+      const typeEl = tools.querySelector("#post-type");
+      if (typeEl) typeEl.addEventListener("change", () => { state.type = typeEl.value; apply(); });
       const surpriseBtn = tools.querySelector("#surprise-btn");
       if (surpriseBtn) surpriseBtn.addEventListener("click", () => {
         const pool = posts.filter(hasVideo);
@@ -444,6 +491,13 @@
     initNavSearch();
 
     document.addEventListener("click", (e) => {
+      const clearHist = e.target.closest("[data-clear-history]");
+      if (clearHist) {
+        A.store.remove("vox_history");
+        initRows(posts);
+        A.toast("Watch history cleared.");
+        return;
+      }
       const more = e.target.closest("[data-row-cat]");
       if (more) setCategory(more.dataset.rowCat || "All");
     });
