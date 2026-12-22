@@ -73,7 +73,7 @@
 
         <!-- Sign-in gate (shown when signed out) -->
         <div class="studio-gate form-card reveal" id="owner-gate" hidden>
-          <p class="kicker">Owner sign-in</p>
+          <p class="kicker"><span class="gate-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.9 8.1-7 10-4.1-1.9-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4.5"/></svg></span> Owner sign-in</p>
           <h2>Unlock the studio</h2>
           <p class="studio-lead">The owner and appointed admins can publish posts for everyone. Sign in with the Google account appointed for this role. Comments are open to anyone signed in with Google.</p>
           <div class="google-slot" id="owner-google-slot"></div>
@@ -88,6 +88,7 @@
             <img id="owner-tech-logo" class="owner-tech-logo" src="assets/vox-technical-logo.jpg" alt="VOX Technical logo" hidden>
             <span class="avatar" data-owner-initials>AD</span>
             <div class="owner-bar-id"><strong data-owner-name>autoroice dev</strong><span id="studio-role-label">Owner · signed in</span></div>
+            <span class="mode-pill" id="studio-mode-pill">Owner workspace</span>
             <div class="owner-bar-actions">
               <a class="btn btn-ghost btn-sm" href="index.html">View site</a>
               <button class="btn btn-ghost btn-sm" type="button" id="owner-logout">Sign out</button>
@@ -144,6 +145,14 @@
             </form>
 
             <aside class="studio-side">
+              <div class="side-card reveal stat-card">
+                <h3>At a glance</h3>
+                <div class="stat-grid">
+                  <div class="stat-block"><strong id="stat-posts">0</strong><span>Published posts</span></div>
+                  <div class="stat-block"><strong id="stat-admins">—</strong><span>Site access</span></div>
+                  <div class="stat-block"><strong id="stat-role-value">—</strong><span>Your role</span></div>
+                </div>
+              </div>
               <div class="side-card reveal owner-admin-card" id="owner-admin-card" hidden>
                 <h3>Manage site access</h3>
                 <p>Admins can publish and delete posts. Owners can also appoint or remove admins and owners.</p>

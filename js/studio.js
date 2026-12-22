@@ -33,6 +33,25 @@
       $$("[data-owner-initials]").forEach((el) => { el.textContent = initials(ownerName); });
     }
 
+    let adminTotal = null;
+    function renderStats() {
+      const set = (id, val) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const v = String(val);
+        if (el.dataset.v !== v) {
+          el.dataset.v = v;
+          el.textContent = v;
+          el.classList.remove("pop");
+          void el.offsetWidth;
+          el.classList.add("pop");
+        }
+      };
+      set("stat-posts", customPosts().length);
+      set("stat-admins", adminTotal === null ? "—" : adminTotal);
+      set("stat-role-value", siteRole() === "admin" ? "Admin" : (isSiteOwner() ? "Owner" : "—"));
+    }
+
     function renderPosts() {
       if (!listEl) return;
       const posts = customPosts();
@@ -53,6 +72,9 @@
 
     function render() {
       const owner = hasStudioAccess();
+      document.body.dataset.role = isSiteOwner() ? "owner" : (siteRole() === "admin" ? "admin" : "visitor");
+      const modePill = $("#studio-mode-pill");
+      if (modePill) modePill.textContent = siteRole() === "admin" ? "Admin workspace" : "Owner workspace";
       gate.hidden = owner;
       panel.hidden = !owner;
       const adminCard = $("#owner-admin-card");
@@ -60,7 +82,7 @@
       const ownerLogo = $("#owner-tech-logo");
       if (ownerLogo) ownerLogo.hidden = !isOwner();
       const roleLabel = $("#studio-role-label");
-      if (roleLabel) roleLabel.textContent = siteRole() === "admin" ? "Admin · signed in" : "Owner · signed in";
+      if (roleLabel) roleLabel.textContent = siteRole() === "admin" ? "Admin · publishing access" : "Owner · full access";
       fillOwnerName();
       if (siteRole() === "admin") {
         const u = currentUser();
@@ -78,7 +100,7 @@
         }
         if (googleSignout) googleSignout.hidden = !user;
       }
-      if (owner) { renderPosts(); observeReveals(panel); if (isSiteOwner()) renderAdmins(); }
+      if (owner) { renderPosts(); renderStats(); observeReveals(panel); if (isSiteOwner()) renderAdmins(); }
     }
 
     if (logoutBtn) {
@@ -101,7 +123,7 @@
     if (postForm) {
       postForm.addEventListener("input", (e) => {
         if (e.target.classList) e.target.classList.remove("invalid");
-        if (postHint && postHint.classList.contains("error")) { postHint.textContent = ""; postHint.classList.remove("error"); }
+        if (postHint && postHint.classList.contains("error")) { postHint.textContent = ""; postHint.classList.remove("error", "pop"); }
       });
       postForm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -143,7 +165,7 @@
           renderPosts();
           if (postHint) {
             postHint.innerHTML = `Published for everyone! <a href="post.html?slug=${encodeURIComponent(post.slug)}">View “${esc(post.title)}”</a>`;
-            postHint.classList.remove("error"); postHint.classList.add("ok");
+            postHint.classList.remove("error"); postHint.classList.add("ok", "pop");
           }
           toast("Post published for everyone.");
         } catch (error) {
@@ -180,6 +202,8 @@
       if (!adminList || !isSiteOwner()) return;
       try {
         const admins = await listSiteAdmins();
+        adminTotal = admins.length;
+        renderStats();
         adminList.innerHTML = admins.map((item) => `<li><span class="admin-email">${esc(item.email)} · ${item.role === "owner" ? "Owner" : "Site admin"}</span><button class="btn btn-ghost btn-sm" type="button" data-remove-admin="${esc(item.email)}">Remove</button></li>`).join("");
       } catch (error) {
         if (adminHint) { adminHint.textContent = error.message || "Could not load admins."; adminHint.classList.add("error"); }
