@@ -32,7 +32,7 @@ function safeHeaders(response) {
 function secureResponse(response, url) {
   const headers = safeHeaders(response);
   if (url.protocol === "https:") headers.set("strict-transport-security", "max-age=31536000");
-  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), fullscreen=(self), autoplay=(self)");
+  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), fullscreen=(self), autoplay=(self \"https://www.youtube.com\" \"https://www.youtube-nocookie.com\")");
   headers.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; script-src 'self' https://accounts.google.com https://apis.google.com https://www.youtube.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://oauth2.googleapis.com https://www.youtube.com https://cloudflareinsights.com https://*.cloudflareinsights.com; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: blob:; upgrade-insecure-requests");
   if (url.pathname === "/studio.html") headers.set("cache-control", "no-store");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
