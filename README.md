@@ -275,6 +275,13 @@ Cloudflare D1 (shared when the Worker and `VOX_DB` binding are configured):
 
 Comments, studio posts, curation, moderation, access and analytics are shared through D1 once the Cloudflare binding is configured. Static-only previews (e.g. `python3 -m http.server`) have no `/api/*`, so pages degrade gracefully to seed content and browser-local features. Likes, My List, watch history, newsletter signups, brief drafts and contact/brief forms remain browser-local or `mailto:` based.
 
+Performance, accessibility & SEO notes:
+
+- **Fonts:** only Inter (400–800) is loaded on every page; headings, body and code/label text use system stacks as fallbacks, so the studio and content pages share one consistent text rendering.
+- **Social/SEO meta:** public pages carry `og:image`/`summary_large_image` cards and the home page includes Organization + WebSite JSON-LD structured data.
+- **Keyboard & navigation:** pressing `/` focuses the browse search from anywhere on the home page, the active nav link exposes `aria-current="page"`, `Escape` closes the mobile menu and suggestions, and a floating back-to-top button appears after scrolling (hidden under reduced-motion transitions where applicable).
+- **Print:** a print stylesheet hides chrome and players and renders articles and cards on white for clean paper output.
+
 Video playback notes:
 
 - Local MP4 clips are served from `video/` by the static host; the Cloudflare Worker adds real HTTP byte-range (`206 Partial Content`, `Accept-Ranges: bytes`) support so iOS Safari and mobile browsers can start and seek them reliably. They also play offline.

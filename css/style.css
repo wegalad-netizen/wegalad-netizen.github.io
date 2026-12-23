@@ -20,9 +20,9 @@
   --radius: 16px;
   --radius-lg: 24px;
   --shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
-  --font-head: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-head: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --max: 1140px;
   --header-h: 72px;
 }

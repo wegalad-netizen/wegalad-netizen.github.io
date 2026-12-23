@@ -518,7 +518,7 @@
       if (!matches.length) { suggestEl.hidden = true; return; }
       suggestEl.innerHTML = matches.map((p) => `
         <a class="suggest-item" href="post.html?slug=${esc(p.slug)}">
-          ${p.poster ? `<img src="${esc(p.poster)}" alt="" loading="lazy">` : `<span class="suggest-glyph">${esc((p.glyph || "VX").slice(0, 2))}</span>`}
+          ${p.poster ? `<img src="${esc(p.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="suggest-glyph">${esc((p.glyph || "V").slice(0, 2))}</span>`}
           <span class="suggest-text"><strong>${esc(p.title)}</strong><small>${esc(p.category)} · ${esc(String(p.date || "").slice(0, 4))}${hasVideo(p) ? " · " + fmtTime(p.duration) : ""}</small></span>
         </a>`).join("");
       suggestEl.hidden = false;
@@ -545,6 +545,8 @@
     const link = $("[data-nav-search]");
     const searchEl = $("#post-search");
     if (!link || !searchEl) return;
+    searchEl.setAttribute("aria-keyshortcuts", "/");
+    searchEl.title = "Tip: press / anywhere on this page to jump to search";
     link.addEventListener("click", (e) => {
       e.preventDefault();
       const browse = $("#browse");

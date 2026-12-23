@@ -1841,3 +1841,91 @@ html.has-announcement {
     flex: 1 1 auto;
   }
 }
+
+/* Back-to-top floating button (injected by core.js on public pages) */
+.back-to-top {
+  position: fixed;
+  right: 24px;
+  bottom: 108px;
+  z-index: 90;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #3a3a3a;
+  background: #1a1a1a;
+  color: #e6e6e6;
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.back-to-top.show {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+.back-to-top:hover {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+  color: #141414;
+}
+.back-to-top svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 640px) {
+  .back-to-top {
+    right: 16px;
+    bottom: 100px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .back-to-top {
+    transition: none;
+  }
+}
+
+/* Print: readable article/info printout without chrome or dark fills */
+@media print {
+  body {
+    background: #fff !important;
+    color: #111 !important;
+    padding-top: 0 !important;
+  }
+  .site-header,
+  .site-footer,
+  .back-to-top,
+  .mini-player,
+  .toast,
+  .announcement-bar,
+  .reading-progress,
+  .billboard-arrows,
+  .row-arrows,
+  .nav-toggle,
+  .skip-link {
+    display: none !important;
+  }
+  a {
+    color: #111 !important;
+  }
+  .card,
+  .service-card,
+  .about-strip,
+  .side-card,
+  .comment {
+    border-color: #bbb !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+  .post-content,
+  .section-head p,
+  .card-excerpt,
+  .card-body p {
+    color: #222 !important;
+  }
+}
