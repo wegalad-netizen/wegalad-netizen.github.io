@@ -1207,16 +1207,18 @@
     const slug = esc(post.slug);
     if (isYouTube(post)) {
       const c = post.credit || {};
+      const playLabel = !c.label || c.label === "Official trailer" ? "Play official trailer" : `Play ${c.label}`;
+      const badgeLabel = !c.label || c.label === "Official trailer" ? "Official" : c.label;
       return `<figure class="post-video post-video-yt reveal" data-player-box="${slug}">
         <div class="post-video-frame has-facade">
-          <button class="post-video-facade" type="button" data-play="${slug}" aria-label="Play official trailer: ${esc(post.title)}">
+          <button class="post-video-facade" type="button" data-play="${slug}" aria-label="${esc(playLabel)}: ${esc(post.title)}">
             <img src="${esc(post.poster || "")}" alt="" loading="eager" decoding="async" draggable="false">
             <span class="post-video-facade-shade" aria-hidden="true"></span>
             <span class="post-video-cta">
               <span class="post-video-play"><span class="play-icon">${ICON.play}</span></span>
-              <span class="post-video-cta-text"><strong>Play official trailer</strong><span>Opens in the cinema player · YouTube</span></span>
+              <span class="post-video-cta-text"><strong>${esc(playLabel)}</strong><span>Opens in the cinema player · YouTube</span></span>
             </span>
-            <span class="post-video-yt-badge">${ICON.video}<span>${esc(c.source || "YouTube")} · Official</span></span>
+            <span class="post-video-yt-badge">${ICON.video}<span>${esc(c.source || "YouTube")} · ${esc(badgeLabel)}</span></span>
           </button>
         </div>
         <figcaption class="post-video-foot">
@@ -1264,7 +1266,7 @@
           : `<span class="type-badge">${ICON.pen} Booth note</span>`}
       </div>
       <div class="card-body">
-        <div class="card-meta"><span>${fmtDate(post.date)}</span><span class="sep"></span><span>${hasVid ? (isYT ? "Official trailer · " : "Video · ") + fmtTime(post.duration) : readMins(post) + " min read"}</span></div>
+        <div class="card-meta"><span>${fmtDate(post.date)}</span><span class="sep"></span><span>${hasVid ? (((post.credit && post.credit.label) ? esc(post.credit.label) + " · " : isYT ? "Official trailer · " : "Video · ")) + fmtTime(post.duration) : readMins(post) + " min read"}</span></div>
         <h3 class="card-title"><a href="post.html?slug=${slug}">${esc(post.title)}</a></h3>
         <p class="card-excerpt">${esc(post.excerpt)}</p>
         <div class="card-foot">
@@ -1295,7 +1297,7 @@
         <p>${esc(post.excerpt)}</p>
         <div class="meta">
           <span>${fmtDate(post.date)}</span><span class="sep"></span>
-          <span>${isYouTube(post) ? "Official trailer · " : "Video · "}${fmtTime(post.duration)}</span><span class="sep"></span>
+          <span>${((post.credit && post.credit.label) ? esc(post.credit.label) + " · " : isYouTube(post) ? "Official trailer · " : "Video · ")}${fmtTime(post.duration)}</span><span class="sep"></span>
           <span><span data-like-count="${slug}">${likeCount(post)}</span> likes</span><span class="sep"></span>
           <span>${commentCount(post)} comments</span>
         </div>

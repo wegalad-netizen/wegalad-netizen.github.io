@@ -202,7 +202,7 @@
     const totalComments = getComments(post).length;
     const isVideoPost = hasVideo(post);
     const metaType = isVideoPost
-      ? (isYouTube(post) ? "Official trailer · " : "Video demo · ") + fmtTime(post.duration)
+      ? (((post.credit && post.credit.label) ? esc(post.credit.label) + " · " : isYouTube(post) ? "Official trailer · " : "Video demo · ")) + fmtTime(post.duration)
       : readMins(post) + " min read";
     const authorLabel = post.custom ? (post.author || ownerName) : "VOX";
     const authorInitials = initials(authorLabel);

@@ -95,7 +95,7 @@
         <div class="bb-meta">
           <span class="bb-badge">${esc(p.category)}</span>
           <span>${fmtDate(p.date)}</span><span class="bb-dot"></span>
-          <span>${hasVid ? (yt ? "Official trailer" : "Video") + " · " + fmtTime(p.duration) : A.readMins(p) + " min read"}</span><span class="bb-dot"></span>
+          <span>${hasVid ? ((p.credit && p.credit.label) ? esc(p.credit.label) : yt ? "Official trailer" : "Video") + " · " + fmtTime(p.duration) : A.readMins(p) + " min read"}</span><span class="bb-dot"></span>
           <span><span data-like-count="${slug}">${A.likeCount(p)}</span> likes</span>
         </div>
         <p class="bb-desc">${esc(p.excerpt)}</p>
