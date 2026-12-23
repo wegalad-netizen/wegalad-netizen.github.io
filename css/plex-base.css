@@ -31,6 +31,7 @@
 html {
   scroll-padding-top: 82px;
   background: var(--bg);
+  scrollbar-color: #333333 #0b0b0b;
 }
 
 body {
@@ -105,6 +106,7 @@ body::after {
   backdrop-filter: blur(16px) saturate(130%);
   -webkit-backdrop-filter: blur(16px) saturate(130%);
   border-bottom-color: #1f1f1f;
+  box-shadow: 0 12px 32px -18px rgba(0, 0, 0, 0.85);
 }
 
 .nav {
@@ -608,6 +610,14 @@ h1, h2, h3, .section-head h2, .profile-heading, .tier-card h3, .service-card h3 
   line-height: 1.35;
   letter-spacing: -0.015em;
   color: #fff;
+  text-wrap: balance;
+}
+
+.posts-grid .card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .card:hover .card-title a {

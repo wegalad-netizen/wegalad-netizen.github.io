@@ -91,7 +91,7 @@
           </a>`;
       return `<div class="billboard-slide${i === 0 ? " active" : ""}" data-bb-slide="${i}" role="group" aria-roledescription="slide" aria-label="${i + 1} of ${slides.length}: ${esc(p.title)}">
         <p class="bb-kicker"><span class="bb-originals">VOX</span><span class="bb-kicker-sep"></span> ${pinned ? "Pinned to hero" : "Featured"} · ${esc(p.category)}</p>
-        <h1 class="bb-title">${esc(p.title)}</h1>
+        <h1 class="bb-title">${esc(p.title).replace(/-/g, "‑")}</h1>
         <div class="bb-meta">
           <span class="bb-badge">${esc(p.category)}</span>
           <span>${fmtDate(p.date)}</span><span class="bb-dot"></span>

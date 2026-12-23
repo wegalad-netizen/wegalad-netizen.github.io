@@ -66,17 +66,19 @@ body[data-page="studio"] .nav-links a:hover,
 body[data-page="studio"] .nav-links a.active {
   color: var(--st-text);
 }
-body[data-page="studio"] .nav-cta {
+body[data-page="studio"] .nav-links a.nav-cta {
   background: var(--st-accent);
   border: 1px solid transparent;
   color: #0c0e12;
   border-radius: 6px;
   box-shadow: none;
+  font-weight: 700;
 }
-body[data-page="studio"] .nav-cta::before {
+body[data-page="studio"] .nav-links a.nav-cta::before {
   display: none;
 }
-body[data-page="studio"] .nav-cta:hover {
+body[data-page="studio"] .nav-links a.nav-cta:hover {
+  color: #0c0e12;
   filter: brightness(1.06);
   transform: none;
   box-shadow: none;
@@ -122,11 +124,11 @@ body[data-page="studio"] .footer-bottom {
 /* ---------------- Sign-in gate ---------------- */
 .studio-gate {
   max-width: 500px;
-  margin: 32px auto 0;
+  margin: clamp(24px, 7vh, 84px) auto 0;
 }
 .gate-card {
   padding: 32px;
-  border: 1px solid var(--st-border);
+  border: 1px solid var(--st-border-strong);
   border-radius: 12px;
   background: var(--st-surface);
   animation: gateIn 0.32s ease-out both;

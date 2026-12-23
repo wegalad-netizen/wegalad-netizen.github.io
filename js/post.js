@@ -205,7 +205,7 @@
       ? (isYouTube(post) ? "Official trailer · " : "Video demo · ") + fmtTime(post.duration)
       : readMins(post) + " min read";
     const authorLabel = post.custom ? (post.author || ownerName) : "VOX";
-    const authorInitials = post.custom ? initials(authorLabel) : "VX";
+    const authorInitials = initials(authorLabel);
     headEl.innerHTML = `
       <span class="tag tag-static" data-cat="${esc(post.category)}">${esc(post.category)}</span>
       ${ownersPick ? '<span class="pick-badge pick-badge-lg">Owner’s Pick</span>' : ""}
