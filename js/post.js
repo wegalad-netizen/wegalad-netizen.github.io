@@ -4,10 +4,11 @@
   const A = window.VoxApp;
   const {
     $, $$, esc, fmtDate, fmtTime, timeAgo, initials, getPost, sortedPosts, readMins,
-    getComments, localComments, store, likeButtonHTML, coverHTML, makeVideoEmbed, makeCard,
+    getComments, store, likeButtonHTML, coverHTML, makeVideoEmbed, makeCard,
     hasVideo, isYouTube, observeReveals, toast, ICON,
     isOwner, ownerName, ownerLogout, sanitizeHTML, safeMediaUrl,
     currentCommenter, signOutUser, mountGoogleButton,
+    fetchComments, submitComment, trackEvent,
   } = A;
 
   function initComments(post) {
@@ -48,23 +49,28 @@
     }
 
     function render() {
-      const items = getComments(post).slice().sort((a, b) => new Date(b.date) - new Date(a.date));
+      const items = getComments(post).slice().sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || (new Date(b.date) - new Date(a.date)));
       const label = items.length + (items.length === 1 ? " comment" : " comments");
       if (countEl) countEl.textContent = label;
       const mc = $("#meta-comments"); if (mc) mc.textContent = label;
       const quick = $(".post-actions .pill-link[href='#comments-section'] span"); if (quick) quick.textContent = label;
+      if (!items.length) {
+        listEl.innerHTML = '<li class="comment-empty">No comments yet. Sign in with Google and start the conversation.</li>';
+        return;
+      }
       listEl.innerHTML = items.map((c) => {
         const ownerComment = isOwnerComment(c);
         const adminComment = isAdminComment(c);
         const badge = ownerComment
           ? '<span class="owner-badge">Owner</span>'
-          : (adminComment ? '<span class="admin-badge">Admin</span>' : (c.local ? '<span class="you-badge">You</span>' : ""));
+          : (adminComment ? '<span class="admin-badge">Admin</span>' : "");
+        const pinned = c.pinned ? '<span class="pin-badge">Pinned</span>' : "";
         return `
-        <li class="comment${c.local ? " comment-local" : ""}${adminComment ? " comment-admin" : ""}${ownerComment ? " comment-owner" : ""}">
+        <li class="comment${c.local ? " comment-local" : ""}${adminComment ? " comment-admin" : ""}${ownerComment ? " comment-owner" : ""}${c.pinned ? " comment-pinned" : ""}">
           ${avatarHTML(c.name, c.picture, ownerComment ? "avatar-owner" : (adminComment ? "avatar-admin" : ""))}
           <div class="comment-main">
             <div class="comment-meta">
-              <strong>${esc(c.name)}</strong>${badge}
+              <strong>${esc(c.name)}</strong>${badge}${pinned}
               <span class="sep"></span><time datetime="${esc(c.date)}">${timeAgo(c.date)}</time>
             </div>
             <p>${esc(c.text)}</p>
@@ -73,6 +79,7 @@
       }).join("");
     }
     render();
+    fetchComments(post.slug).then((list) => { if (Array.isArray(list) && list.length) render(); });
     syncAuthUI();
     if (googleSlot) mountGoogleButton(googleSlot);
 
@@ -97,7 +104,7 @@
       if (hint && hint.classList.contains("error")) hint.classList.remove("error");
     });
 
-    form.addEventListener("submit", (e) => {
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const who = currentCommenter();
       if (!who) {
@@ -117,32 +124,33 @@
         return;
       }
       const isOwnerPost = !!who.owner;
-      const isAdminPost = !!who.admin && !isOwnerPost;
-      const name = isOwnerPost ? ownerName : who.name.slice(0, 60);
-      const all = localComments();
-      const list = Array.isArray(all[post.slug]) ? all[post.slug] : [];
-      const entry = { name, text, date: new Date().toISOString(), local: true, owner: isOwnerPost, admin: isAdminPost };
-      const pic = safeMediaUrl(who.picture || "");
-      if (/^https:\/\//i.test(pic)) entry.picture = pic;
-      list.push(entry);
-      all[post.slug] = list.slice(-200);
-      if (!store.set("vox_comments", all)) {
-        if (hint) { hint.textContent = "Could not save your comment in this browser."; hint.classList.add("error"); hint.classList.remove("ok"); }
-        return;
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const comment = await submitComment(post.slug, text);
+        textEl.value = "";
+        render();
+        const shown = comment && comment.owner ? "Owner" : (comment && comment.admin ? "Admin" : "");
+        if (hint) {
+          hint.textContent = isOwnerPost
+            ? "Comment posted as " + ownerName + "."
+            : (shown === "Admin" ? "Comment posted with your admin badge." : "Thanks! Your comment is live below.");
+          hint.classList.remove("error");
+          hint.classList.add("ok");
+        }
+        const first = listEl.querySelector(".comment-owner") || listEl.firstElementChild;
+        if (first && first.classList.contains("comment")) {
+          first.classList.add("fresh");
+          first.scrollIntoView({ behavior: A.reduceMotion ? "auto" : "smooth", block: "nearest" });
+        }
+        toast(isOwnerPost ? "Comment posted as " + ownerName + "." : "Comment posted — thanks for joining in!");
+      } catch (error) {
+        const message = (error && error.message) || "Could not post your comment. Try again.";
+        if (hint) { hint.textContent = message; hint.classList.add("error"); hint.classList.remove("ok"); }
+        toast(message);
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
-      textEl.value = "";
-      render();
-      if (hint) {
-        hint.textContent = isOwnerPost ? "Comment posted as " + ownerName + "." : "Thanks! Your comment is live below.";
-        hint.classList.remove("error");
-        hint.classList.add("ok");
-      }
-      const first = listEl.firstElementChild;
-      if (first) {
-        first.classList.add("fresh");
-        first.scrollIntoView({ behavior: A.reduceMotion ? "auto" : "smooth", block: "nearest" });
-      }
-      toast(isOwnerPost ? "Comment posted as " + ownerName + "." : "Comment posted — thanks for joining in!");
     });
   }
 
@@ -188,6 +196,8 @@
     document.title = post.title + " — VOX";
     const metaDesc = $('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute("content", post.excerpt);
+    trackEvent("view", post.slug);
+    const ownersPick = A.isOwnersPick && A.isOwnersPick(post);
 
     const totalComments = getComments(post).length;
     const isVideoPost = hasVideo(post);
@@ -198,6 +208,7 @@
     const authorInitials = post.custom ? initials(authorLabel) : "VX";
     headEl.innerHTML = `
       <span class="tag tag-static" data-cat="${esc(post.category)}">${esc(post.category)}</span>
+      ${ownersPick ? '<span class="pick-badge pick-badge-lg">Owner’s Pick</span>' : ""}
       <h1 class="post-title">${esc(post.title)}</h1>
       <p class="post-excerpt">${esc(post.excerpt)}</p>
       <div class="post-meta">
@@ -329,7 +340,14 @@
         const pct = Math.round((inlineVid.currentTime / d) * 100);
         if (pct !== lastPct) { lastPct = pct; A.recordWatch(post.slug, inlineVid.currentTime / d); }
       });
-      inlineVid.addEventListener("play", cancelUpNext);
+      inlineVid.addEventListener("play", () => {
+        cancelUpNext();
+        trackEvent("play", post.slug);
+      });
+      inlineVid.addEventListener("pause", () => {
+        const secs = Math.round(inlineVid.currentTime || 0);
+        if (secs > 0 && !inlineVid.ended) trackEvent("watch", post.slug, Math.min(secs, 14400));
+      });
       inlineVid.addEventListener("ended", () => { A.recordWatch(post.slug, 1); showUpNext(); });
     }
     window.addEventListener("vox:pause", (e) => {
@@ -374,5 +392,7 @@
     if (A.video) A.video.sync();
   }
 
-  document.addEventListener("DOMContentLoaded", () => { A.loadSharedPosts().then(initPostPage); });
+  document.addEventListener("DOMContentLoaded", () => {
+    Promise.all([A.loadSharedPosts(), A.loadSiteSettings()]).then(initPostPage);
+  });
 })();

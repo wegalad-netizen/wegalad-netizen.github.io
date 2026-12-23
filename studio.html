@@ -6,7 +6,7 @@
   <title>Owner Studio — VOX</title>
   <meta name="description" content="Restricted VOX publishing studio for appointed owners and admins.">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#0b0b0b">
+  <meta name="theme-color" content="#0c0e12">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
   <meta name="application-name" content="VOX">
@@ -22,7 +22,7 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/pages.css">
@@ -31,7 +31,7 @@
   <link rel="stylesheet" href="css/motion.css">
   <link rel="stylesheet" href="css/studio.css">
 </head>
-<body data-page="studio">
+<body data-page="studio" data-role="visitor">
   <a class="skip-link" href="#main">Skip to content</a>
 
   <!-- ================= HEADER ================= -->
@@ -39,7 +39,7 @@
     <div class="container nav">
       <a class="brand" href="index.html" aria-label="VOX — home">
         <img class="brand-logo" src="assets/logo.png" alt="VOX" width="282" height="139">
-        <span class="brand-tag">Owner Studio</span>
+        <span class="brand-tag">Studio</span>
       </a>
       <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links">
         <span class="bars"></span>
@@ -49,7 +49,7 @@
         <li><a href="index.html#demos" data-nav="demos">Demos</a></li>
         <li><a href="hire.html" data-nav="hire">Hire VOX</a></li>
         <li><a href="about.html" data-nav="about">About</a></li>
-        <li><a href="studio.html?login=1" data-nav="studio">Owner studio</a></li>
+        <li><a href="studio.html?login=1" data-nav="studio" class="active">Owner studio</a></li>
         <li class="nav-spacer" aria-hidden="true"></li>
         <li><a class="nav-icon" href="index.html#browse" data-nav-search aria-label="Search demos" title="Search demos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a></li>
         <li><a href="hire.html#brief" class="nav-cta">Post a project</a></li>
@@ -57,48 +57,122 @@
     </div>
   </header>
 
-  <main id="main">
-    <!-- ================= PAGE HERO ================= -->
-    <section class="page-hero studio-hero">
-      <div class="container">
-        <p class="eyebrow hero-anim" style="--ad:0ms"><span class="dot"></span> Owner studio · Restricted access</p>
-        <h1 class="hero-anim" style="--ad:90ms">Publish as <span class="grad">autoroice dev</span>.</h1>
-        <p class="hero-anim" style="--ad:180ms">Appointed owners and admins can publish posts for everyone. Sign in to manage shared content and studio access.</p>
-      </div>
-    </section>
+  <main id="main" class="studio-main">
+    <div class="container">
 
-    <!-- ================= STUDIO ================= -->
-    <section class="section" id="studio">
-      <div class="container studio-wrap">
-
-        <!-- Sign-in gate (shown when signed out) -->
-        <div class="studio-gate form-card reveal" id="owner-gate" hidden>
-          <p class="kicker"><span class="gate-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.9 8.1-7 10-4.1-1.9-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4.5"/></svg></span> Owner sign-in</p>
-          <h2>Unlock the studio</h2>
-          <p class="studio-lead">The owner and appointed admins can publish posts for everyone. Sign in with the Google account appointed for this role. Comments are open to anyone signed in with Google.</p>
+      <!-- ================= SIGN-IN GATE ================= -->
+      <section class="studio-gate" id="owner-gate" hidden aria-labelledby="gate-title">
+        <div class="gate-card">
+          <div class="gate-head">
+            <span class="gate-lock" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect class="lock-body" x="7" y="14" width="18" height="13" rx="2.5"/>
+                <path class="lock-shackle" d="M11 14V10.5a5 5 0 0 1 10 0V14"/>
+                <circle cx="16" cy="20" r="1.6" fill="currentColor" stroke="none"/>
+                <path d="M16 21.4v2.6"/>
+              </svg>
+            </span>
+            <div>
+              <p class="gate-eyebrow">VOX · Restricted access</p>
+              <h1 id="gate-title">Owner studio</h1>
+            </div>
+          </div>
+          <p class="studio-lead">Sign in with the Google account appointed to this studio. Owners manage publishing, site controls, moderation and access. Admins see only the tools their permissions allow.</p>
           <div class="google-slot" id="owner-google-slot"></div>
           <p class="form-hint" id="owner-google-hint" aria-live="polite" hidden></p>
-          <button class="btn btn-ghost btn-sm" type="button" id="owner-google-signout" hidden>Sign out of Google</button>
-          <p class="studio-note">Owner and admin permissions are verified by the Cloudflare Worker. The owner email is stored as a Cloudflare secret.</p>
+          <div class="gate-foot">
+            <a class="gate-back" href="index.html">Back to VOX</a>
+            <button class="btn btn-ghost btn-sm" type="button" id="owner-google-signout" hidden>Sign out of Google</button>
+          </div>
+          <p class="studio-note">Access is checked by the Cloudflare Worker against the owner secret and the appointed access list. Browsing, watching and reading stay open to everyone.</p>
         </div>
+      </section>
 
-        <!-- Owner panel (shown when signed in) -->
-        <div id="studio-panel" hidden>
-          <div class="owner-bar reveal">
-            <img id="owner-tech-logo" class="owner-tech-logo" src="assets/vox-technical-logo.jpg" alt="VOX Technical logo" hidden>
-            <span class="avatar" data-owner-initials>AD</span>
-            <div class="owner-bar-id"><strong data-owner-name>autoroice dev</strong><span id="studio-role-label">Owner · signed in</span></div>
-            <span class="mode-pill" id="studio-mode-pill">Owner workspace</span>
-            <div class="owner-bar-actions">
-              <a class="btn btn-ghost btn-sm" href="index.html">View site</a>
-              <button class="btn btn-ghost btn-sm" type="button" id="owner-logout">Sign out</button>
+      <!-- ================= STUDIO WORKSPACE ================= -->
+      <div id="studio-panel" hidden>
+        <header class="owner-bar">
+          <img id="owner-tech-logo" class="owner-tech-logo" src="assets/vox-technical-logo.jpg" alt="VOX Technical logo" width="56" height="56" hidden>
+          <span class="avatar owner-avatar" data-owner-initials aria-hidden="true">AD</span>
+          <div class="owner-bar-id">
+            <strong data-owner-name>autoroice dev</strong>
+            <span id="studio-role-label">Owner · full access</span>
+          </div>
+          <span class="mode-pill" id="studio-mode-pill">Owner workspace</span>
+          <div class="owner-bar-actions">
+            <a class="btn btn-ghost btn-sm" href="index.html">View site</a>
+            <button class="btn btn-ghost btn-sm" type="button" id="owner-logout">Sign out</button>
+          </div>
+        </header>
+
+        <nav class="studio-tabs" aria-label="Studio sections" role="tablist">
+          <button class="studio-tab active" type="button" role="tab" aria-selected="true" data-studio-tab="overview">Overview</button>
+          <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="posts">Posts</button>
+          <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="curation" data-requires="curate" hidden>Curation</button>
+          <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="site" data-requires="curate" hidden>Site</button>
+          <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="comments" data-requires="moderate" hidden>Comments</button>
+          <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="profile" data-requires="owner" hidden>Profile</button>
+          <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="access" data-requires="owner" hidden>Access</button>
+          <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="system" data-requires="owner" hidden>Backup &amp; log</button>
+        </nav>
+
+        <!-- ===== OVERVIEW ===== -->
+        <section class="studio-section" data-studio-section="overview" role="tabpanel">
+          <div class="stat-card">
+            <div class="card-head">
+              <div>
+                <p class="kicker">At a glance</p>
+                <h2>Workspace summary</h2>
+              </div>
+            </div>
+            <div class="stat-grid">
+              <div class="stat-block"><strong id="stat-posts">0</strong><span>Published posts</span></div>
+              <div class="stat-block"><strong id="stat-admins">—</strong><span>Site access</span></div>
+              <div class="stat-block"><strong id="stat-role-value">—</strong><span>Your role</span></div>
+              <div class="stat-block"><strong id="stat-views">—</strong><span>Total views</span></div>
+              <div class="stat-block"><strong id="stat-plays">—</strong><span>Plays</span></div>
+              <div class="stat-block"><strong id="stat-watch">—</strong><span>Watch time</span></div>
+              <div class="stat-block"><strong id="stat-likes">—</strong><span>Likes</span></div>
+              <div class="stat-block"><strong id="stat-comments">—</strong><span>Comments</span></div>
             </div>
           </div>
 
-          <div class="studio-grid">
-            <form class="form-card reveal" id="post-form" novalidate>
-              <p class="kicker">New post</p>
-              <h2>Publish content</h2>
+          <div class="studio-card analytics-card" id="analytics-card">
+            <div class="card-head">
+              <div>
+                <p class="kicker">Audience</p>
+                <h2>Engagement</h2>
+              </div>
+              <button class="btn btn-ghost btn-sm" type="button" id="analytics-refresh">Refresh</button>
+            </div>
+            <div class="analytics-chart" id="analytics-chart" aria-label="Views and plays over the last 14 days"></div>
+            <div class="analytics-legend">
+              <span><i class="legend-dot legend-views"></i> Views</span>
+              <span><i class="legend-dot legend-plays"></i> Plays</span>
+            </div>
+            <div class="analytics-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th scope="col">Title</th><th scope="col">Views</th><th scope="col">Plays</th><th scope="col">Watch time</th><th scope="col">Likes</th></tr>
+                </thead>
+                <tbody id="analytics-top">
+                  <tr><td colspan="5" class="empty-cell">No activity recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== POSTS ===== -->
+        <section class="studio-section" data-studio-section="posts" role="tabpanel" hidden>
+          <div class="studio-columns">
+            <form class="studio-card form-card" id="post-form" novalidate>
+              <div class="card-head">
+                <div>
+                  <p class="kicker" id="post-form-kicker">New post</p>
+                  <h2 id="post-form-title">Publish content</h2>
+                </div>
+              </div>
+              <input type="hidden" id="post-edit-slug" value="">
               <div class="form-grid">
                 <div class="field field-full">
                   <label for="post-title">Title</label>
@@ -116,6 +190,19 @@
                   </select>
                 </div>
                 <div class="field">
+                  <label for="post-status">Status</label>
+                  <select id="post-status" name="status">
+                    <option value="published">Published</option>
+                    <option value="draft">Draft</option>
+                    <option value="scheduled">Scheduled</option>
+                  </select>
+                </div>
+                <div class="field field-full" id="post-schedule-field" hidden>
+                  <label for="post-scheduled-at">Publish at</label>
+                  <input id="post-scheduled-at" name="scheduledAt" type="datetime-local">
+                  <small class="field-hint">Scheduled posts go live automatically once this time passes.</small>
+                </div>
+                <div class="field">
                   <label for="post-duration">Video duration (seconds) <span class="optional">optional</span></label>
                   <input id="post-duration" name="duration" type="number" min="1" max="86400" inputmode="numeric" placeholder="e.g. 45">
                 </div>
@@ -126,12 +213,12 @@
                 <div class="field field-full">
                   <label for="post-content">Content</label>
                   <textarea id="post-content" name="content" rows="8" maxlength="40000" minlength="10" placeholder="<p>Write your post here…</p>" required></textarea>
-                  <small class="field-hint">Add at least 10 readable characters (up to 40,000). Basic HTML is allowed: p, h2, h3, ul, ol, li, strong, em, blockquote and links. Everything else is stripped.</small>
+                  <small class="field-hint">At least 10 readable characters (up to 40,000). Basic HTML is kept: p, h2, h3, ul, ol, li, strong, em, blockquote and links.</small>
                 </div>
                 <div class="field field-full">
                   <label for="post-video">Video link <span class="optional">optional</span></label>
                   <input id="post-video" name="video" type="url" maxlength="500" placeholder="YouTube link or direct MP4 link">
-                  <small class="field-hint">Paste a YouTube watch, Shorts, or youtu.be link, or a direct HTTPS MP4 link. YouTube links open in the site player.</small>
+                  <small class="field-hint">Paste a YouTube watch, Shorts, or youtu.be link, or a direct HTTPS MP4 link.</small>
                 </div>
                 <div class="field">
                   <label for="post-poster">Poster image URL <span class="optional">optional</span></label>
@@ -139,53 +226,252 @@
                 </div>
               </div>
               <div class="form-actions">
-                <button class="btn btn-primary btn-lg" type="submit">Publish post</button>
+                <button class="btn btn-primary" type="submit" id="post-submit">Publish post</button>
+                <button class="btn btn-ghost" type="button" id="post-cancel-edit" hidden>Cancel edit</button>
                 <span class="form-hint" id="post-hint" aria-live="polite"></span>
               </div>
             </form>
 
-            <aside class="studio-side">
-              <div class="side-card reveal stat-card">
-                <h3>At a glance</h3>
-                <div class="stat-grid">
-                  <div class="stat-block"><strong id="stat-posts">0</strong><span>Published posts</span></div>
-                  <div class="stat-block"><strong id="stat-admins">—</strong><span>Site access</span></div>
-                  <div class="stat-block"><strong id="stat-role-value">—</strong><span>Your role</span></div>
+            <div class="studio-card">
+              <div class="card-head">
+                <div>
+                  <p class="kicker">Library</p>
+                  <h2>Posts</h2>
+                </div>
+                <select class="compact-select" id="post-filter" aria-label="Filter posts">
+                  <option value="all">All</option>
+                  <option value="published">Published</option>
+                  <option value="draft">Drafts</option>
+                  <option value="scheduled">Scheduled</option>
+                  <option value="trash">Trash</option>
+                </select>
+              </div>
+              <p class="saved-empty" id="studio-posts-empty">No posts in the studio yet.</p>
+              <ul class="studio-post-list" id="studio-posts"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== CURATION ===== -->
+        <section class="studio-section" data-studio-section="curation" role="tabpanel" hidden>
+          <form class="studio-card" id="curation-form" novalidate>
+            <div class="card-head">
+              <div>
+                <p class="kicker">Homepage</p>
+                <h2>Curation</h2>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field field-full">
+                <label for="curation-featured">Pin to hero</label>
+                <select id="curation-featured"></select>
+                <small class="field-hint">The pinned post opens the homepage billboard first.</small>
+              </div>
+              <div class="field field-full">
+                <label>Owner’s Picks</label>
+                <div class="check-grid" id="curation-picks"></div>
+                <small class="field-hint">Picked posts carry an Owner’s Pick badge across the site.</small>
+              </div>
+              <div class="field field-full">
+                <label>Top 10 order</label>
+                <ol class="top10-editor" id="curation-top10-list"></ol>
+                <div class="inline-control">
+                  <select id="curation-top10-add" aria-label="Add a post to Top 10"></select>
+                  <button class="btn btn-ghost btn-sm" type="button" id="curation-top10-add-btn">Add to Top 10</button>
                 </div>
               </div>
-              <div class="side-card reveal owner-admin-card" id="owner-admin-card" hidden>
-                <h3>Manage site access</h3>
-                <p>Admins can publish and delete posts. Owners can also appoint or remove admins and owners.</p>
-                <form id="admin-form" class="admin-form" novalidate>
-                  <div class="field">
-                    <label for="admin-email">Google account email</label>
-                    <input id="admin-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="admin@example.com" required>
-                  </div>
-                  <div class="field">
-                    <label for="admin-role">Access level</label>
-                    <select id="admin-role" name="role"><option value="admin">Site admin</option><option value="owner">Owner</option></select>
-                  </div>
-                  <button class="btn btn-primary btn-sm" type="submit">Add access</button>
-                  <span class="form-hint" id="admin-hint" aria-live="polite"></span>
-                </form>
-                <ul class="studio-admin-list" id="studio-admins"></ul>
-              </div>
-              <div class="side-card reveal">
-                <h3>Shared publishing</h3>
-                <p>Posts are stored in the site database and appear for every visitor. Admins can publish and delete posts. Owners can manage site access and posts.</p>
-                <p class="studio-note">Signed in as <strong data-owner-name>autoroice dev</strong>. Sign out when you’re done on a shared device.</p>
-              </div>
-              <div class="side-card reveal" style="--d:80ms">
-                <h3>Site posts</h3>
-                <p class="saved-empty" id="studio-posts-empty">No custom posts have been published yet.</p>
-                <ul class="studio-post-list" id="studio-posts"></ul>
-              </div>
-            </aside>
-          </div>
-        </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Save curation</button>
+              <span class="form-hint" id="curation-hint" aria-live="polite"></span>
+            </div>
+          </form>
+        </section>
 
+        <!-- ===== SITE CONTROLS ===== -->
+        <section class="studio-section" data-studio-section="site" role="tabpanel" hidden>
+          <form class="studio-card" id="site-form" novalidate>
+            <div class="card-head">
+              <div>
+                <p class="kicker">Public pages</p>
+                <h2>Site controls</h2>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field field-full">
+                <label for="site-hero-title">Hero headline</label>
+                <input id="site-hero-title" maxlength="80" placeholder="Leave empty to keep the default homepage">
+              </div>
+              <div class="field field-full">
+                <label for="site-hero-subtitle">Hero subtitle</label>
+                <textarea id="site-hero-subtitle" rows="2" maxlength="240"></textarea>
+              </div>
+              <div class="field field-full">
+                <label class="check-label"><input type="checkbox" id="banner-active"> Show announcement bar</label>
+              </div>
+              <div class="field field-full">
+                <label for="banner-text">Announcement text</label>
+                <input id="banner-text" maxlength="160" placeholder="e.g. New reel is live">
+              </div>
+              <div class="field">
+                <label for="banner-link-label">Link label <span class="optional">optional</span></label>
+                <input id="banner-link-label" maxlength="30" placeholder="Watch">
+              </div>
+              <div class="field">
+                <label for="banner-link-url">Link URL <span class="optional">optional</span></label>
+                <input id="banner-link-url" maxlength="300" placeholder="index.html#demos">
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Save site controls</button>
+              <span class="form-hint" id="site-hint" aria-live="polite"></span>
+            </div>
+          </form>
+        </section>
+
+        <!-- ===== COMMENTS ===== -->
+        <section class="studio-section" data-studio-section="comments" role="tabpanel" hidden>
+          <div class="studio-card">
+            <div class="card-head">
+              <div>
+                <p class="kicker">Moderation</p>
+                <h2>Comments</h2>
+              </div>
+              <button class="btn btn-ghost btn-sm" type="button" id="comments-refresh">Refresh</button>
+            </div>
+            <p class="saved-empty" id="moderation-empty">No comments to review.</p>
+            <ul class="moderation-list" id="moderation-list"></ul>
+          </div>
+          <form class="studio-card" id="moderation-form" novalidate>
+            <div class="card-head">
+              <div>
+                <p class="kicker">Filters</p>
+                <h2>Banned words</h2>
+              </div>
+            </div>
+            <div class="field">
+              <label for="banned-words">Words or phrases blocked from comments</label>
+              <textarea id="banned-words" rows="4" placeholder="One per line or comma separated"></textarea>
+              <small class="field-hint">Matching is case-insensitive. Changes apply to new comments immediately.</small>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Save filters</button>
+              <span class="form-hint" id="moderation-hint" aria-live="polite"></span>
+            </div>
+          </form>
+        </section>
+
+        <!-- ===== PROFILE ===== -->
+        <section class="studio-section" data-studio-section="profile" role="tabpanel" hidden>
+          <form class="studio-card" id="profile-form" novalidate>
+            <div class="card-head">
+              <div>
+                <p class="kicker">Owner identity</p>
+                <h2>Profile</h2>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="profile-name">Display name</label>
+                <input id="profile-name" maxlength="40">
+              </div>
+              <div class="field">
+                <label for="profile-avatar">Avatar URL</label>
+                <input id="profile-avatar" maxlength="500" placeholder="assets/logo.png or https://…">
+              </div>
+              <div class="field">
+                <label for="profile-tagline">Tagline</label>
+                <input id="profile-tagline" maxlength="80">
+              </div>
+              <div class="field field-full">
+                <label for="profile-signature">Signature</label>
+                <textarea id="profile-signature" rows="2" maxlength="140"></textarea>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Save profile</button>
+              <span class="form-hint" id="profile-hint" aria-live="polite"></span>
+            </div>
+          </form>
+        </section>
+
+        <!-- ===== ACCESS ===== -->
+        <section class="studio-section" data-studio-section="access" role="tabpanel" hidden>
+          <div class="studio-card owner-admin-card" id="owner-admin-card">
+            <div class="card-head">
+              <div>
+                <p class="kicker">Access</p>
+                <h2>Manage site access</h2>
+              </div>
+            </div>
+            <p class="card-note">Owners have full control. Admins only get the permissions you tick. Suspended accounts keep their entry but lose studio access.</p>
+            <form id="admin-form" class="admin-form" novalidate>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="admin-email">Google account email</label>
+                  <input id="admin-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="admin@example.com" required>
+                </div>
+                <div class="field">
+                  <label for="admin-role">Access level</label>
+                  <select id="admin-role" name="role"><option value="admin">Admin</option><option value="owner">Owner</option></select>
+                </div>
+              </div>
+              <fieldset class="perm-set" id="admin-perms-fieldset">
+                <legend>Permissions</legend>
+                <label class="perm-option"><input type="checkbox" name="admin-perm" value="publish" checked> Publish &amp; edit</label>
+                <label class="perm-option"><input type="checkbox" name="admin-perm" value="delete" checked> Move to trash</label>
+                <label class="perm-option"><input type="checkbox" name="admin-perm" value="moderate"> Moderate comments</label>
+                <label class="perm-option"><input type="checkbox" name="admin-perm" value="curate"> Site controls &amp; curation</label>
+              </fieldset>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Add access</button>
+                <span class="form-hint" id="admin-hint" aria-live="polite"></span>
+              </div>
+            </form>
+            <ul class="studio-admin-list" id="studio-admins"></ul>
+          </div>
+        </section>
+
+        <!-- ===== BACKUP & ACTIVITY ===== -->
+        <section class="studio-section" data-studio-section="system" role="tabpanel" hidden>
+          <div class="studio-columns">
+            <div class="studio-card">
+              <div class="card-head">
+                <div>
+                  <p class="kicker">Safety</p>
+                  <h2>Backup &amp; restore</h2>
+                </div>
+              </div>
+              <p class="card-note">Export site controls, profile and every post (including drafts, scheduled posts and trash) as a JSON backup. Restoring merges posts by slug and replaces the settings included.</p>
+              <div class="backup-actions">
+                <button class="btn btn-ghost btn-sm" type="button" id="backup-export">Export backup</button>
+                <label class="btn btn-ghost btn-sm file-btn">Choose backup file<input type="file" id="backup-file" accept="application/json,.json" hidden></label>
+              </div>
+              <div class="field">
+                <label for="backup-json">Backup JSON</label>
+                <textarea id="backup-json" rows="7" placeholder="Paste a backup here or choose a file above."></textarea>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="button" id="backup-restore">Restore backup</button>
+                <span class="form-hint" id="backup-hint" aria-live="polite"></span>
+              </div>
+            </div>
+            <div class="studio-card">
+              <div class="card-head">
+                <div>
+                  <p class="kicker">Audit</p>
+                  <h2>Activity</h2>
+                </div>
+                <button class="btn btn-ghost btn-sm" type="button" id="activity-refresh">Refresh</button>
+              </div>
+              <p class="saved-empty" id="activity-empty">No studio activity recorded yet.</p>
+              <ul class="activity-list" id="activity-list"></ul>
+            </div>
+          </div>
+        </section>
       </div>
-    </section>
+
+    </div>
   </main>
 
   <!-- ================= FOOTER ================= -->
@@ -196,7 +482,7 @@
           <a class="brand" href="index.html" aria-label="VOX — home">
             <img class="brand-logo" src="assets/logo.png" alt="VOX" width="282" height="139">
           </a>
-          <p>A voice-over team for commercials, characters, K-Drama promos, narration and audio drama. Fresh video demos weekly — and a seat for you in the comments.</p>
+          <p>A voice-over team for commercials, characters, K-Drama promos, narration and audio drama. Fresh reads weekly — and a seat for you in the comments.</p>
         </div>
         <div class="footer-col">
           <h3>Explore</h3>

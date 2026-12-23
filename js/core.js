@@ -120,6 +120,8 @@
   const USER_SESSION_DAYS = 7;
   let currentGoogleCredential = "";
   let currentSiteRole = "visitor";
+  let sitePermissions = [];
+  let siteSuspended = false;
   let sharedPostsCache = [];
   let sharedPostsLoaded = false;
   const GOOGLE_G_ICON = '<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
@@ -194,6 +196,8 @@
   function signOutUser() {
     currentGoogleCredential = "";
     currentSiteRole = "visitor";
+    sitePermissions = [];
+    siteSuspended = false;
     store.remove(USER_SESSION_KEY);
     try { sessionStorage.removeItem("vox_google_credential"); } catch (e) { /* ignore */ }
     try {
@@ -273,10 +277,11 @@
     const user = currentUser();
     const viaGoogle = !!(user && isOwnerViaGoogle());
     if (isOwner()) {
+      const prof = siteSettingsCache.profile || {};
+      const ownerPic = prof.avatar || (viaGoogle ? user.picture : "");
       return {
-        name: OWNER_NAME, owner: true, admin: false,
-        picture: viaGoogle ? user.picture : "",
-        source: viaGoogle ? "google" : "owner",
+        name: prof.name || OWNER_NAME, owner: true, admin: false,
+        picture: ownerPic, source: viaGoogle ? "google" : "owner",
       };
     }
     if (!user) return null;
@@ -520,18 +525,6 @@
     return remote.concat(localCustomPosts().filter((post) => !remoteSlugs.has(post.slug)));
   }
 
-  async function loadSharedPosts() {
-    try {
-      const response = await fetch("/api/posts", { headers: { accept: "application/json" }, cache: "no-store" });
-      if (!response.ok) return false;
-      const data = await response.json();
-      if (!data.configured) return false;
-      sharedPostsCache = (Array.isArray(data.posts) ? data.posts : []).map(normalizeCustomPost).filter(Boolean).map((post) => ({ ...post, shared: true })).slice(0, MAX_CUSTOM_POSTS);
-      sharedPostsLoaded = true;
-      return true;
-    } catch (e) { return false; }
-  }
-
   async function apiRequest(path, options = {}) {
     if (!currentGoogleCredential) throw new Error("Sign in with Google again to use shared studio access.");
     const headers = new Headers(options.headers || {});
@@ -547,9 +540,175 @@
     try {
       const data = await apiRequest("/api/session");
       currentSiteRole = data.role || "visitor";
-    } catch (e) { currentSiteRole = "visitor"; }
+      if (Array.isArray(data.permissions)) sitePermissions = data.permissions.slice();
+      else sitePermissions = currentSiteRole === "owner" ? ["publish", "delete", "moderate", "curate"] : currentSiteRole === "admin" ? ["publish", "delete"] : [];
+      siteSuspended = !!data.suspended;
+    } catch (e) {
+      currentSiteRole = "visitor";
+      sitePermissions = [];
+      siteSuspended = false;
+    }
     try { window.dispatchEvent(new CustomEvent("vox:owner-change")); } catch (e) { /* ignore */ }
     return currentSiteRole;
+  }
+
+  function hasPermission(perm) {
+    if (currentSiteRole === "owner") return true;
+    return currentSiteRole === "admin" && sitePermissions.includes(String(perm || ""));
+  }
+  const canModerate = () => hasPermission("moderate");
+  const canCurate = () => hasPermission("curate");
+  const isSiteSuspended = () => !!siteSuspended;
+  const googleCredentialAvailable = () => !!currentGoogleCredential;
+
+  /* ---------------- site settings + curation ---------------- */
+  const DEFAULT_SITE = { heroTitle: "", heroSubtitle: "", featuredSlug: "", ownersPicks: [], top10: [], banner: { active: false, text: "", linkLabel: "", linkUrl: "" } };
+  const DEFAULT_PROFILE = { name: "", avatar: "", signature: "", tagline: "" };
+  const DEFAULT_MODERATION = { bannedWords: [] };
+  const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,80}$/;
+  const cleanStr = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  function cleanSlugList(raw, max) {
+    const arr = Array.isArray(raw) ? raw : [];
+    const out = [];
+    for (const v of arr) {
+      const s = String(v || "").trim().toLowerCase();
+      if (SLUG_PATTERN.test(s) && !out.includes(s)) out.push(s);
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+  function normalizeSiteSettings(raw) {
+    const d = raw && typeof raw === "object" ? raw : {};
+    const s = d.site && typeof d.site === "object" ? d.site : {};
+    const b = s.banner && typeof s.banner === "object" ? s.banner : {};
+    const p = d.profile && typeof d.profile === "object" ? d.profile : {};
+    const m = d.moderation && typeof d.moderation === "object" ? d.moderation : {};
+    const featured = String(s.featuredSlug || "");
+    const banned = Array.isArray(m.bannedWords) ? m.bannedWords : [];
+    const words = [];
+    for (const w of banned) {
+      const word = cleanStr(w, 40).toLowerCase();
+      if (word && !words.includes(word)) words.push(word);
+      if (words.length >= 60) break;
+    }
+    return {
+      site: {
+        heroTitle: cleanStr(s.heroTitle, 80),
+        heroSubtitle: cleanStr(s.heroSubtitle, 240),
+        featuredSlug: SLUG_PATTERN.test(featured) ? featured : "",
+        ownersPicks: cleanSlugList(s.ownersPicks, 24),
+        top10: cleanSlugList(s.top10, 10),
+        banner: {
+          active: b.active === true || b.active === "true" || b.active === 1,
+          text: cleanStr(b.text, 160),
+          linkLabel: cleanStr(b.linkLabel, 30),
+          linkUrl: safeHref(b.linkUrl),
+        },
+      },
+      profile: {
+        name: cleanStr(p.name, 40),
+        avatar: safeMediaUrl(p.avatar),
+        signature: cleanStr(p.signature, 140),
+        tagline: cleanStr(p.tagline, 80),
+      },
+      moderation: { bannedWords: words },
+      configured: d.configured !== false,
+    };
+  }
+  let siteSettingsCache = normalizeSiteSettings(null);
+  let siteSettingsLoaded = false;
+  let siteSettingsPromise = null;
+  function emitSettingsChange() {
+    try { window.dispatchEvent(new CustomEvent("vox:settings-change")); } catch (e) { /* ignore */ }
+  }
+  function applySettingsData(data) {
+    if (!data || typeof data !== "object") return siteSettingsCache;
+    const merged = {
+      site: data.site || siteSettingsCache.site,
+      profile: data.profile || siteSettingsCache.profile,
+      moderation: data.moderation || siteSettingsCache.moderation,
+      configured: data.configured !== false,
+    };
+    siteSettingsCache = normalizeSiteSettings(merged);
+    siteSettingsLoaded = true;
+    emitSettingsChange();
+    return siteSettingsCache;
+  }
+  async function loadSiteSettings(force = false) {
+    if (siteSettingsLoaded && !force) return siteSettingsCache;
+    if (siteSettingsPromise && !force) return siteSettingsPromise;
+    siteSettingsPromise = (async () => {
+      try {
+        const res = await fetch("/api/settings", { headers: { accept: "application/json" }, cache: "no-store" });
+        if (res && res.ok) {
+          const data = await res.json();
+          if (data && typeof data === "object") {
+            applySettingsData({ site: data.site, profile: data.profile, moderation: data.moderation || siteSettingsCache.moderation, configured: data.configured });
+          }
+        }
+      } catch (e) { /* keep current settings */ }
+      siteSettingsPromise = null;
+      return siteSettingsCache;
+    })();
+    return siteSettingsPromise;
+  }
+  const getSiteSettings = () => siteSettingsCache;
+  const isOwnersPick = (post) => !!(post && siteSettingsCache.site.ownersPicks.includes(post.slug));
+
+  /* Site-wide announcement bar (driven by owner site controls). */
+  function applyAnnouncementBar() {
+    const site = siteSettingsCache.site || {};
+    const banner = site.banner || {};
+    const active = !!(banner.active && banner.text);
+    let bar = document.getElementById("site-announcement");
+    if (!active) {
+      document.body.classList.remove("has-announcement");
+      document.documentElement.classList.remove("has-announcement");
+      if (bar) bar.hidden = true;
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "site-announcement";
+      bar.className = "announcement-bar";
+      bar.setAttribute("role", "region");
+      bar.setAttribute("aria-label", "Site announcement");
+      document.body.insertBefore(bar, document.body.firstChild);
+    }
+    const link = banner.linkUrl && banner.linkLabel
+      ? `<a class="announcement-link" href="${esc(safeHref(banner.linkUrl))}">${esc(banner.linkLabel)}${ICON.arrowRight}</a>`
+      : "";
+    bar.innerHTML = `<span class="announcement-tag">Update</span><span class="announcement-text">${esc(banner.text)}</span>${link}`;
+    bar.hidden = false;
+    document.body.classList.add("has-announcement");
+    document.documentElement.classList.add("has-announcement");
+  }
+  window.addEventListener("vox:settings-change", applyAnnouncementBar);
+  async function loadFullSettings() {
+    const data = await apiRequest("/api/settings?full=1");
+    applySettingsData(data);
+    return data;
+  }
+  async function saveSettings(payload) {
+    const data = await apiRequest("/api/settings", { method: "PUT", body: JSON.stringify(payload || {}) });
+    applySettingsData(data);
+    return data;
+  }
+
+  /* ---------------- shared posts / studio actions ---------------- */
+  function emitPostsChange(detail) {
+    try { window.dispatchEvent(new CustomEvent("vox:posts-change", { detail: detail || {} })); } catch (e) { /* ignore */ }
+  }
+  async function loadSharedPosts() {
+    try {
+      const response = await fetch("/api/posts", { headers: { accept: "application/json" }, cache: "no-store" });
+      if (!response.ok) return false;
+      const data = await response.json();
+      if (!data.configured) return false;
+      sharedPostsCache = (Array.isArray(data.posts) ? data.posts : []).map(normalizeCustomPost).filter(Boolean).map((post) => ({ ...post, shared: true })).slice(0, MAX_CUSTOM_POSTS);
+      sharedPostsLoaded = true;
+      return true;
+    } catch (e) { return false; }
   }
 
   async function publishSitePost(input) {
@@ -559,27 +718,76 @@
     if (!normalized) throw new Error("The server returned an invalid post.");
     sharedPostsCache = [normalized].concat(sharedPostsCache.filter((post) => post.slug !== normalized.slug)).slice(0, MAX_CUSTOM_POSTS);
     sharedPostsLoaded = true;
-    try { window.dispatchEvent(new CustomEvent("vox:posts-change")); } catch (e) { /* ignore */ }
+    emitPostsChange({ slug: normalized.slug });
     return normalized;
+  }
+
+  async function updateSitePost(slug, input) {
+    const data = await apiRequest("/api/posts/" + encodeURIComponent(slug), { method: "PUT", body: JSON.stringify(input || {}) });
+    await loadSharedPosts();
+    emitPostsChange({ slug });
+    return data.post;
   }
 
   async function deleteSitePost(slug) {
     await apiRequest("/api/posts/" + encodeURIComponent(slug), { method: "DELETE" });
     sharedPostsCache = sharedPostsCache.filter((post) => post.slug !== slug);
-    try { window.dispatchEvent(new CustomEvent("vox:posts-change")); } catch (e) { /* ignore */ }
+    emitPostsChange({ slug });
+  }
+  async function restoreSitePost(slug) {
+    await apiRequest("/api/posts/" + encodeURIComponent(slug) + "/restore", { method: "POST" });
+    await loadSharedPosts();
+    emitPostsChange({ slug });
+  }
+  async function purgeSitePost(slug) {
+    await apiRequest("/api/posts/" + encodeURIComponent(slug) + "?purge=1", { method: "DELETE" });
+    await loadSharedPosts();
+    emitPostsChange({ slug });
+  }
+  async function listStudioPosts() {
+    const data = await apiRequest("/api/posts?studio=1");
+    return Array.isArray(data.posts) ? data.posts : [];
   }
 
+  /* ---------------- access management / moderation / analytics ---------------- */
   async function listSiteAdmins() {
     const data = await apiRequest("/api/admins");
     return Array.isArray(data.admins) ? data.admins : [];
   }
-
-  async function appointSiteAdmin(email, role = "admin") {
-    await apiRequest("/api/admins", { method: "POST", body: JSON.stringify({ email, role }) });
+  async function appointSiteAdmin(email, role = "admin", permissions) {
+    const payload = { email, role };
+    if (Array.isArray(permissions)) payload.permissions = permissions;
+    await apiRequest("/api/admins", { method: "POST", body: JSON.stringify(payload) });
   }
-
+  async function updateSiteAdmin(payload) {
+    return apiRequest("/api/admins", { method: "PATCH", body: JSON.stringify(payload || {}) });
+  }
   async function removeSiteAdmin(email) {
     await apiRequest("/api/admins", { method: "DELETE", body: JSON.stringify({ email }) });
+  }
+  async function getAnalytics() {
+    return apiRequest("/api/analytics");
+  }
+  async function listActivity(limit = 40) {
+    const data = await apiRequest("/api/activity?limit=" + Math.max(1, Math.min(100, Number(limit) || 40)));
+    return Array.isArray(data.activity) ? data.activity : [];
+  }
+  async function listAllComments() {
+    const data = await apiRequest("/api/comments?all=1");
+    return Array.isArray(data.comments) ? data.comments : [];
+  }
+  async function moderateComment(id, patch) {
+    return apiRequest("/api/comments/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(patch || {}) });
+  }
+  async function deleteComment(id) {
+    return apiRequest("/api/comments/" + encodeURIComponent(id), { method: "DELETE" });
+  }
+  async function restoreBackup(payload) {
+    const data = await apiRequest("/api/restore", { method: "POST", body: JSON.stringify(payload || {}) });
+    await loadSharedPosts();
+    await loadSiteSettings(true);
+    emitPostsChange({});
+    return data;
   }
 
   const allPosts = () => customPosts().concat(POSTS);
@@ -794,9 +1002,39 @@
 
   function toggleLike(slug) {
     const state = likeState();
-    if (state[slug]) delete state[slug]; else state[slug] = true;
+    const liked = !state[slug];
+    if (liked) state[slug] = true; else delete state[slug];
     store.set("vox_likes", state);
+    if (liked && slug) trackEvent("like", slug);
     syncLikes(slug);
+  }
+
+  /* ---------------- analytics events ---------------- */
+  const eventSent = {};
+  function trackEvent(type, slug, value) {
+    if (!slug || !["view", "play", "watch", "like"].includes(type)) return;
+    try {
+      if (type === "view" || type === "like") {
+        const key = type + ":" + slug;
+        if (eventSent[key] && Date.now() - eventSent[key] < 3600000) return;
+        eventSent[key] = Date.now();
+      }
+      fetch("/api/events", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type, slug, value: Math.max(0, Math.min(86400, Number(value) || 0)) }),
+        keepalive: true,
+        cache: "no-store",
+      }).catch(() => {});
+    } catch (e) { /* analytics must never interrupt browsing */ }
+  }
+  let playStartedAt = 0, playStartedSlug = "";
+  function finishWatch() {
+    if (!playStartedSlug || !playStartedAt) return;
+    const secs = Math.round((Date.now() - playStartedAt) / 1000);
+    const slug = playStartedSlug;
+    playStartedAt = 0; playStartedSlug = "";
+    if (secs >= 1) trackEvent("watch", slug, Math.min(secs, 14400));
   }
 
   /* ---------------- watch history + My List ---------------- */
@@ -826,14 +1064,21 @@
   }
   window.addEventListener("vox:play", (e) => {
     const slug = e.detail && e.detail.slug;
-    if (slug) recordWatch(slug, Math.max(watchProgress(slug), currentPlayerRatio()));
+    if (!slug) return;
+    recordWatch(slug, Math.max(watchProgress(slug), currentPlayerRatio()));
+    if (playStartedSlug && playStartedSlug !== slug) finishWatch();
+    playStartedAt = Date.now();
+    playStartedSlug = slug;
+    trackEvent("play", slug);
   });
   window.addEventListener("vox:pause", (e) => {
     const slug = e.detail && e.detail.slug;
     if (!slug) return;
     const ratio = e.detail.ended ? 1 : currentPlayerRatio();
     if (ratio > 0 || e.detail.ended) recordWatch(slug, ratio);
+    finishWatch();
   });
+  window.addEventListener("pagehide", finishWatch);
   function myList() {
     const s = store.get(MYLIST_KEY, []);
     return Array.isArray(s) ? s.filter((x) => typeof x === "string") : [];
@@ -852,6 +1097,65 @@
     const s = store.get("vox_comments", {});
     return s && typeof s === "object" && !Array.isArray(s) ? s : {};
   };
+  let serverCommentsBySlug = {};
+  let serverCommentCounts = null;
+  function normalizeComment(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.text !== "string") return null;
+    const out = {
+      id: typeof raw.id === "string" ? raw.id : "",
+      slug: typeof raw.slug === "string" ? raw.slug : "",
+      name: String(raw.name || "VOX listener").slice(0, 60),
+      text: raw.text.slice(0, 600),
+      date: typeof raw.date === "string" ? raw.date : (typeof raw.createdAt === "string" ? raw.createdAt : ""),
+      owner: !!raw.owner, admin: !!raw.admin, pinned: !!raw.pinned, featured: !!raw.featured,
+      server: true,
+    };
+    const pic = safeMediaUrl(raw.picture);
+    if (/^https:\/\//i.test(pic)) out.picture = pic;
+    return out;
+  }
+  async function fetchComments(slug) {
+    if (!slug) return [];
+    try {
+      const res = await fetch("/api/comments?slug=" + encodeURIComponent(slug), { headers: { accept: "application/json" }, cache: "no-store" });
+      if (!res || !res.ok) return serverCommentsBySlug[slug] || [];
+      const data = await res.json();
+      const list = (Array.isArray(data.comments) ? data.comments : []).map(normalizeComment).filter(Boolean);
+      serverCommentsBySlug[slug] = list;
+      return list;
+    } catch (e) { return serverCommentsBySlug[slug] || []; }
+  }
+  async function fetchCommentCounts() {
+    try {
+      const res = await fetch("/api/comments?counts=1", { headers: { accept: "application/json" }, cache: "no-store" });
+      if (!res || !res.ok) return null;
+      const data = await res.json();
+      if (data && data.counts && typeof data.counts === "object") {
+        serverCommentCounts = {};
+        Object.keys(data.counts).forEach((k) => { serverCommentCounts[k] = Number(data.counts[k]) || 0; });
+        return serverCommentCounts;
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  async function fetchCommunityWall() {
+    try {
+      const res = await fetch("/api/comments?wall=1", { headers: { accept: "application/json" }, cache: "no-store" });
+      if (!res || !res.ok) return null;
+      const data = await res.json();
+      if (!Array.isArray(data.comments)) return null;
+      return data.comments.map(normalizeComment).filter(Boolean);
+    } catch (e) { return null; }
+  }
+  async function submitComment(slug, text) {
+    const data = await apiRequest("/api/comments", { method: "POST", body: JSON.stringify({ slug, text }) });
+    const comment = normalizeComment(data.comment);
+    if (!comment) throw new Error("The server could not save your comment.");
+    const list = (serverCommentsBySlug[slug] || []).concat(comment);
+    serverCommentsBySlug[slug] = list;
+    if (serverCommentCounts) serverCommentCounts[slug] = (Number(serverCommentCounts[slug]) || 0) + 1;
+    return comment;
+  }
   const getComments = (post) => {
     const local = localComments()[post.slug];
     const extra = Array.isArray(local)
@@ -871,9 +1175,18 @@
             return out;
           })
       : [];
-    return (post.comments || []).concat(extra);
+    const server = Array.isArray(serverCommentsBySlug[post.slug]) ? serverCommentsBySlug[post.slug] : [];
+    const staticList = (post.comments || []).map((c) => ({ ...c, date: c.date || "" }));
+    return server.concat(staticList, extra);
   };
-  const commentCount = (post) => getComments(post).length;
+  const commentCount = (post) => {
+    const local = localComments()[post.slug];
+    const localCount = Array.isArray(local) ? local.length : 0;
+    let serverCount = 0;
+    if (Array.isArray(serverCommentsBySlug[post.slug])) serverCount = serverCommentsBySlug[post.slug].length;
+    else if (serverCommentCounts && typeof serverCommentCounts[post.slug] === "number") serverCount = serverCommentCounts[post.slug];
+    return (post.comments || []).length + localCount + serverCount;
+  };
 
   /* ---------------- UI builders ---------------- */
   function coverHTML(post, eager = false) {
@@ -943,6 +1256,7 @@
         </a>
         <button class="bm-btn${inMyList(post.slug) ? " active" : ""}" type="button" data-mylist-toggle="${slug}" aria-pressed="${inMyList(post.slug)}" aria-label="Save ${esc(post.title)} to My List" title="My List">${ICON.bookmark}</button>
         ${isNewPost(post) ? '<span class="new-badge">NEW</span>' : ""}
+        ${isOwnersPick(post) ? '<span class="pick-badge">Owner’s Pick</span>' : ""}
         ${hasVid
           ? `<button class="play-btn card-play" type="button" data-play="${slug}" aria-label="Play ${esc(post.title)}"><span class="play-icon">${ICON.play}</span></button>
              <span class="media-chip${isYT ? " is-yt" : ""}">${ICON.video}<span>${isYT ? "YouTube · " : "HD · "}${fmtTime(post.duration)}</span></span>
@@ -1194,7 +1508,12 @@
     handleGoogleCredential, signOutUser, openSignIn, mountGoogleButton,
     sanitizeHTML, safeMediaUrl, safeHref,
     customPosts, allPosts, addCustomPost, deleteCustomPost, loadSharedPosts, apiRequest, refreshSiteRole,
-    publishSitePost, deleteSitePost, listSiteAdmins, appointSiteAdmin, removeSiteAdmin,
+    publishSitePost, updateSitePost, deleteSitePost, restoreSitePost, purgeSitePost, listStudioPosts,
+    listSiteAdmins, appointSiteAdmin, updateSiteAdmin, removeSiteAdmin,
+    getAnalytics, listActivity, listAllComments, moderateComment, deleteComment, restoreBackup,
+    loadSiteSettings, loadFullSettings, saveSettings, getSiteSettings, isOwnersPick,
+    hasPermission, canModerate, canCurate, isSiteSuspended, googleCredentialAvailable,
+    trackEvent, fetchComments, fetchCommentCounts, fetchCommunityWall, submitComment,
   };
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -1206,5 +1525,6 @@
     initNewsletter();
     initGlobalClicks();
     observeReveals(document);
+    loadSiteSettings().then(applyAnnouncementBar);
   });
 })();

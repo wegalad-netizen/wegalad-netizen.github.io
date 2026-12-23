@@ -671,3 +671,99 @@
 .letter-chip:hover { color: var(--text); border-color: #555; }
 .letter-chip.active { background: var(--accent-2); border-color: var(--accent-2); color: #141414; }
 @media (prefers-reduced-motion: reduce) { .new-badge { animation: none; } .bm-btn:hover, .trend-chip:hover { transform: none; } }
+
+/* ============================================================
+   Owner headline + profile on home
+   ============================================================ */
+.site-hero {
+  padding: calc(var(--header-h) + 40px) 0 26px;
+  background: #0b0b0b;
+  border-bottom: 1px solid #1b1b1b;
+}
+html.has-announcement .site-hero {
+  padding-top: calc(var(--header-h) + 80px);
+}
+.site-hero[hidden] {
+  display: none;
+}
+.site-hero h1 {
+  margin: 0 0 8px;
+  font-family: var(--font-head);
+  font-size: clamp(2rem, 4.6vw, 3.2rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+.site-hero p {
+  margin: 0;
+  max-width: 720px;
+  color: var(--muted);
+  font-size: 1.02rem;
+  line-height: 1.65;
+}
+.site-hero p[hidden],
+.site-hero h1[hidden] {
+  display: none;
+}
+.owner-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border: 1px solid #262626;
+  border-radius: 12px;
+  background: #131313;
+}
+.owner-profile[hidden] {
+  display: none;
+}
+.owner-profile-avatar {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #1e1e1e;
+  border: 1px solid rgba(249, 190, 3, 0.35);
+  color: #f9be03;
+  font-family: var(--font-head);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.owner-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.owner-profile > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.owner-profile strong {
+  color: #fff;
+  font-family: var(--font-head);
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+.owner-profile span {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.owner-profile .owner-profile-signature {
+  margin: 4px 0 0;
+  color: #cfcfcf;
+  font-size: 0.88rem;
+  font-style: italic;
+  line-height: 1.45;
+}
+.owner-profile [hidden] {
+  display: none;
+}

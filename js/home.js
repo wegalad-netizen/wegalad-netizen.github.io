@@ -12,12 +12,60 @@
   let setCategory = function () {};
   let focusSearch = function () {};
 
+  /* ---------------- owner site controls on the home page ---------------- */
+  function applyHomeSettings() {
+    const settings = A.getSiteSettings();
+    const site = settings.site || {};
+    const profile = settings.profile || {};
+    const hero = $("#site-hero"), heroTitle = $("#site-hero-title"), heroSub = $("#site-hero-subtitle");
+    if (hero && heroTitle) {
+      const hasHeadline = !!(site.heroTitle || site.heroSubtitle);
+      hero.hidden = !hasHeadline;
+      heroTitle.textContent = site.heroTitle || "";
+      heroTitle.hidden = !site.heroTitle;
+      if (heroSub) {
+        heroSub.textContent = site.heroSubtitle || "";
+        heroSub.hidden = !site.heroSubtitle;
+      }
+    }
+    const profileEl = $("#owner-profile");
+    if (profileEl) {
+      const hasProfile = !!(profile.name || profile.tagline || profile.signature);
+      profileEl.hidden = !hasProfile;
+      if (hasProfile) {
+        const avatarEl = $("#owner-profile-avatar");
+        if (avatarEl) {
+          if (profile.avatar && /^[a-z0-9_./-]+\.(png|jpe?g|webp|gif|avif)$/i.test(profile.avatar) && !profile.avatar.includes("..")) {
+            avatarEl.innerHTML = `<img src="${esc(profile.avatar)}" alt="" loading="lazy" decoding="async">`;
+          } else if (/^https:\/\//i.test(profile.avatar || "")) {
+            avatarEl.innerHTML = `<img src="${esc(profile.avatar)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+          } else {
+            avatarEl.textContent = initials(profile.name || A.ownerName);
+          }
+        }
+        const nameEl = $("#owner-profile-name");
+        if (nameEl) nameEl.textContent = profile.name || A.ownerName;
+        const tagEl = $("#owner-profile-tagline");
+        if (tagEl) { tagEl.textContent = profile.tagline || ""; tagEl.hidden = !profile.tagline; }
+        const sigEl = $("#owner-profile-signature");
+        if (sigEl) { sigEl.textContent = profile.signature || ""; sigEl.hidden = !profile.signature; }
+      }
+    }
+  }
+
   /* ---------------- billboard carousel ---------------- */
   function initBillboard(posts) {
     const root = $("#billboard");
     const bgs = $("#billboard-bgs"), host = $("#billboard-slides"), dotsEl = $("#billboard-dots");
     if (!root || !bgs || !host || !dotsEl) return;
-    const slides = posts.filter(hasVideo).slice(0, 5);
+    const featuredSlug = (A.getSiteSettings().site || {}).featuredSlug || "";
+    const videoSlides = posts.filter(hasVideo);
+    let slides = videoSlides;
+    if (featuredSlug) {
+      const pinned = posts.find((p) => p.slug === featuredSlug);
+      if (pinned) slides = [pinned].concat(videoSlides.filter((p) => p.slug !== featuredSlug));
+    }
+    slides = slides.slice(0, 5);
     if (!slides.length) return;
 
     bgs.innerHTML = slides.map((p, i) => {
@@ -31,21 +79,28 @@
     host.innerHTML = slides.map((p, i) => {
       const slug = esc(p.slug);
       const yt = isYouTube(p);
-      const playLabel = yt ? "Play trailer" : "Play demo";
+      const hasVid = hasVideo(p);
+      const pinned = featuredSlug && p.slug === featuredSlug;
+      const playLabel = yt ? "Play trailer" : "Play";
+      const primaryAction = hasVid
+        ? `<button class="btn btn-primary btn-lg bb-play" type="button" data-play="${slug}" data-play-label="${playLabel}" aria-label="Play ${esc(p.title)}">
+            <span class="play-icon">${ICON.play}</span><span class="bb-play-label">${playLabel}</span>
+          </button>`
+        : `<a class="btn btn-primary btn-lg bb-play" href="post.html?slug=${slug}">
+            <span class="play-icon">${ICON.pen}</span><span class="bb-play-label">Read the note</span>
+          </a>`;
       return `<div class="billboard-slide${i === 0 ? " active" : ""}" data-bb-slide="${i}" role="group" aria-roledescription="slide" aria-label="${i + 1} of ${slides.length}: ${esc(p.title)}">
-        <p class="bb-kicker"><span class="bb-originals">VOX</span><span class="bb-kicker-sep"></span> Featured demo · ${esc(p.category)}</p>
+        <p class="bb-kicker"><span class="bb-originals">VOX</span><span class="bb-kicker-sep"></span> ${pinned ? "Pinned to hero" : "Featured"} · ${esc(p.category)}</p>
         <h1 class="bb-title">${esc(p.title)}</h1>
         <div class="bb-meta">
           <span class="bb-badge">${esc(p.category)}</span>
           <span>${fmtDate(p.date)}</span><span class="bb-dot"></span>
-          <span>${yt ? "Official trailer" : "Video"} · ${fmtTime(p.duration)}</span><span class="bb-dot"></span>
+          <span>${hasVid ? (yt ? "Official trailer" : "Video") + " · " + fmtTime(p.duration) : A.readMins(p) + " min read"}</span><span class="bb-dot"></span>
           <span><span data-like-count="${slug}">${A.likeCount(p)}</span> likes</span>
         </div>
         <p class="bb-desc">${esc(p.excerpt)}</p>
         <div class="bb-actions">
-          <button class="btn btn-primary btn-lg bb-play" type="button" data-play="${slug}" data-play-label="${playLabel}" aria-label="Play ${esc(p.title)}">
-            <span class="play-icon">${ICON.play}</span><span class="bb-play-label">${playLabel}</span>
-          </button>
+          ${primaryAction}
           <a class="btn btn-ghost btn-lg" href="post.html?slug=${slug}">More info</a>
           ${likeButtonHTML(p, "like-btn-lg bb-like")}
         </div>
@@ -211,7 +266,9 @@
       .sort((a, b) => b.t - a.t)
       .slice(0, 10);
     const myItems = (A.myList ? A.myList() : []).map((s) => posts.find((p) => p.slug === s)).filter(Boolean);
-    const top10 = trending.slice(0, 10);
+    const curatedOrder = (A.getSiteSettings().site || {}).top10 || [];
+    const curatedTop = curatedOrder.map((slug) => posts.find((p) => p.slug === slug)).filter(Boolean);
+    const top10 = curatedTop.concat(trending.filter((p) => !curatedTop.some((c) => c.slug === p.slug))).slice(0, 10);
     function rowHTML(id, title, inner) {
       return `<section class="row reveal" data-row="${id}" aria-label="${esc(title)}">
         <div class="row-head">
@@ -287,21 +344,35 @@
   }
 
   /* ---------------- community wall ---------------- */
-  function renderWall(wallEl) {
+  async function renderWall(wallEl) {
     const items = [];
-    sortedPosts().forEach((p) => {
-      getComments(p).forEach((c) => items.push({ name: c.name, text: c.text, date: c.date, post: p }));
-    });
-    items.sort((a, b) => new Date(b.date) - new Date(a.date));
+    const remote = await A.fetchCommunityWall();
+    const postsNow = A.allPosts();
+    if (Array.isArray(remote) && remote.length) {
+      remote.forEach((c) => {
+        const post = postsNow.find((p) => p.slug === c.slug);
+        if (post) items.push({ name: c.name, text: c.text, date: c.date, post, owner: !!c.owner, featured: !!c.featured });
+      });
+    }
+    if (!items.length) {
+      sortedPosts().forEach((p) => {
+        getComments(p).forEach((c) => items.push({ name: c.name, text: c.text, date: c.date, post: p, owner: !!c.owner }));
+      });
+      items.sort((a, b) => new Date(b.date) - new Date(a.date));
+    }
     const top = items.slice(0, 3);
+    if (!top.length) {
+      wallEl.innerHTML = '<div class="empty-state"><strong>No comments yet</strong>Sign in with Google on any post to start the conversation.</div>';
+      return;
+    }
     wallEl.innerHTML = top.map((c, i) => `
-      <article class="wall-card reveal" style="--d:${i * 90}ms">
+      <article class="wall-card reveal${c.featured ? " wall-featured" : ""}" style="--d:${i * 90}ms">
         <span class="wall-quote-mark" aria-hidden="true">“</span>
         <p class="wall-quote">${esc(c.text)}</p>
         <div class="wall-foot">
           <span class="avatar avatar-sm">${esc(initials(c.name))}</span>
           <div class="wall-person">
-            <strong>${esc(c.name)}</strong>
+            <strong>${esc(c.name)}${c.owner ? ' <span class="owner-badge">Owner</span>' : ""}</strong>
             <span>on <a href="post.html?slug=${esc(c.post.slug)}#comments-section">${esc(c.post.title)}</a></span>
           </div>
           <time>${timeAgo(c.date)}</time>
@@ -484,6 +555,7 @@
 
   /* ---------------- boot ---------------- */
   function initHome() {
+    applyHomeSettings();
     const posts = sortedPosts();
     initBillboard(posts);
     initRows(posts);
@@ -504,7 +576,10 @@
 
     const wallEl = $("#community-wall");
     if (wallEl) renderWall(wallEl);
+    window.addEventListener("vox:settings-change", applyHomeSettings);
   }
 
-  document.addEventListener("DOMContentLoaded", () => { A.loadSharedPosts().then(initHome); });
+  document.addEventListener("DOMContentLoaded", () => {
+    Promise.all([A.loadSharedPosts(), A.loadSiteSettings(), A.fetchCommentCounts()]).then(initHome);
+  });
 })();
