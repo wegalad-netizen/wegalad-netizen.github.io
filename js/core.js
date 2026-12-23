@@ -928,6 +928,28 @@
   const isYouTube = (post) => !!(post && post.youtube);
   const hasVideo = (post) => !!(post && (post.video || post.youtube));
   const sortedPosts = () => allPosts().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const seriesName = (post) => (post && post.series ? String(post.series) : "");
+  const seriesPosts = (post) => {
+    const name = seriesName(post);
+    if (!name) return [];
+    return allPosts()
+      .filter((p) => seriesName(p) === name)
+      .sort((a, b) => ((Number(a.epOrder) || 0) - (Number(b.epOrder) || 0)) || String(a.date).localeCompare(String(b.date)));
+  };
+  const allSeries = () => {
+    const byName = new Map();
+    sortedPosts().forEach((p) => {
+      const name = seriesName(p);
+      if (!name) return;
+      if (!byName.has(name)) byName.set(name, []);
+      byName.get(name).push(p);
+    });
+    return [...byName.entries()].map(([name, eps]) => ({
+      name,
+      episodes: eps.slice().sort((a, b) => ((Number(a.epOrder) || 0) - (Number(b.epOrder) || 0)) || String(a.date).localeCompare(String(b.date))),
+      latest: eps.reduce((m, p) => (String(p.date) > String(m) ? String(p.date) : m), ""),
+    })).sort((a, b) => String(b.latest).localeCompare(String(a.latest)));
+  };
 
   const readMins = (post) => Math.max(2, Math.ceil(String(post.content || "").replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length / 190));
 
@@ -1535,6 +1557,7 @@
     loadSiteSettings, loadFullSettings, saveSettings, getSiteSettings, isOwnersPick,
     hasPermission, canModerate, canCurate, isSiteSuspended, googleCredentialAvailable,
     trackEvent, fetchComments, fetchCommentCounts, fetchCommunityWall, submitComment,
+    seriesName, seriesPosts, allSeries,
   };
 
   document.addEventListener("DOMContentLoaded", () => {

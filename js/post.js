@@ -385,6 +385,36 @@
       relatedEl.innerHTML = related.map((p, i) => makeCard(p, i)).join("");
     }
 
+    // Episode list for this post's series (trailers, dubbed episodes, ...)
+    const epSection = $("#series-episodes"), epListEl = $("#series-episodes-list");
+    if (epSection && epListEl && post.series && A.seriesPosts) {
+      const eps = A.seriesPosts(post);
+      if (eps.length) {
+        epSection.hidden = false;
+        const titleEl = $("#series-episodes-title"), countEl = $("#series-episodes-count");
+        if (titleEl) titleEl.textContent = "Episodes · " + post.series;
+        if (countEl) countEl.textContent = eps.length + (eps.length === 1 ? " episode available — more coming soon" : " episodes available");
+        epListEl.innerHTML = eps.map((e) => {
+          const current = e.slug === post.slug;
+          const label = e.epLabel || e.title;
+          const kind = (e.credit && e.credit.label) || (isYouTube(e) ? "Official trailer" : "Video");
+          return `<article class="ep-row${current ? " is-current" : ""}">
+            <a class="ep-main" href="post.html?slug=${esc(e.slug)}"${current ? ' aria-current="page"' : ""}>
+              <span class="ep-thumb">${e.poster ? `<img src="${esc(e.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="ep-glyph" aria-hidden="true">${esc(e.glyph || "V")}</span>`}</span>
+              <span class="ep-text">
+                <strong>${esc(label)}</strong>
+                <small>${esc(e.title)}</small>
+                <small class="ep-meta">${fmtDate(e.date)} · ${fmtTime(e.duration)} · ${esc(kind)}</small>
+              </span>
+            </a>
+            ${current
+              ? '<span class="ep-now">Now viewing</span>'
+              : `<button class="ep-play" type="button" data-play="${esc(e.slug)}" aria-label="Play ${esc(e.title)}">${ICON.play}<span>Play</span></button>`}
+          </article>`;
+        }).join("");
+      }
+    }
+
     initComments(post);
     initTocSpy();
     initReadingProgress();

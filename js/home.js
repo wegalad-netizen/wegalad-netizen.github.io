@@ -556,11 +556,33 @@
   }
 
   /* ---------------- boot ---------------- */
+  /* ---------------- TV series index (episode finder) ---------------- */
+  function renderSeries() {
+    const grid = $("#series-grid"), pill = $("#series-count");
+    if (!grid || !A.allSeries) return;
+    const seriesList = A.allSeries();
+    if (pill) pill.textContent = seriesList.length + (seriesList.length === 1 ? " series" : " series");
+    grid.innerHTML = seriesList.map((s) => {
+      const first = s.episodes[0];
+      const labels = [...new Set(s.episodes.map((e) => (e.credit && e.credit.label) || e.epLabel || "Video"))];
+      const langs = labels.length > 1 ? labels.join(" + ") : labels[0];
+      return `<a class="series-tile" href="post.html?slug=${esc(first.slug)}" aria-label="Open ${esc(s.name)} episode list">
+        <span class="series-tile-media">${first.poster ? `<img src="${esc(first.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="series-tile-glyph" aria-hidden="true">${esc(first.glyph || "V")}</span>`}<span class="series-tile-count">${s.episodes.length} ${s.episodes.length === 1 ? "episode" : "episodes"}</span></span>
+        <span class="series-tile-body">
+          <strong>${esc(s.name)}</strong>
+          <small>${esc(langs)}</small>
+          <span class="series-tile-cta">View episodes ${ICON.arrowRight}</span>
+        </span>
+      </a>`;
+    }).join("");
+  }
+
   function initHome() {
     applyHomeSettings();
     const posts = sortedPosts();
     initBillboard(posts);
     initRows(posts);
+    renderSeries();
     initBrowse(posts);
     initNavSearch();
 

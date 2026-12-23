@@ -1448,3 +1448,49 @@ body.lights-off #post-player {
 }
 body.lights-off #post-player .post-video { width: min(1150px, 96vw); }
 body.lights-off #post-player video { width: 100%; max-height: 88vh; background: #000; }
+
+/* Series episode list (post page) */
+.series-section { padding-top: 12px; }
+.ep-list { display: flex; flex-direction: column; gap: 10px; max-width: 900px; }
+.ep-row {
+  display: flex; align-items: stretch; gap: 6px;
+  border: 1px solid #262626; border-radius: 12px; background: #141414;
+  padding: 10px 12px; transition: border-color 0.2s ease, background 0.2s ease;
+}
+.ep-row:hover { border-color: #3d3d3d; background: #181818; }
+.ep-row.is-current { border-color: rgba(249, 190, 3, 0.55); background: rgba(249, 190, 3, 0.05); }
+.ep-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px;
+  text-decoration: none; color: var(--text);
+}
+.ep-thumb {
+  flex: none; width: 112px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden;
+  background: #1c1c1c; display: grid; place-items: center;
+}
+.ep-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ep-glyph { font-family: var(--font-head); font-weight: 800; color: rgba(249, 190, 3, 0.75); font-size: 1.1rem; }
+.ep-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ep-text strong { font-size: 0.98rem; font-weight: 700; letter-spacing: -0.01em; }
+.ep-text small { color: var(--muted); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-text .ep-meta { color: var(--faint); font-size: 0.76rem; }
+.ep-row.is-current .ep-text strong { color: var(--accent-2); }
+.ep-play {
+  flex: none; align-self: center; display: inline-flex; align-items: center; gap: 7px;
+  padding: 9px 15px; border-radius: 7px; border: 1px solid rgba(249, 190, 3, 0.5);
+  background: rgba(249, 190, 3, 0.12); color: var(--accent-2); font: inherit; font-size: 0.84rem; font-weight: 700;
+  cursor: pointer; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+.ep-play svg { width: 14px; height: 14px; }
+.ep-play:hover { background: var(--accent-2); color: #141414; border-color: var(--accent-2); }
+.ep-now {
+  flex: none; align-self: center; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid rgba(249, 190, 3, 0.55); background: rgba(249, 190, 3, 0.12);
+  color: var(--accent-2); font-size: 0.74rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .ep-thumb { width: 84px; }
+  .ep-text strong { font-size: 0.9rem; }
+  .ep-play span { display: none; }
+  .ep-play { padding: 10px 12px; }
+  .ep-now { font-size: 0.68rem; padding: 6px 9px; }
+}

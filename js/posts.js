@@ -7,6 +7,7 @@
    credit ({ label, title, source, url, license } for third-party footage, or null),
    cover (cover-1 … cover-6, CSS fallback art for text-only posts), glyph (big lettering
    on the CSS cover), likes (starting count), content (HTML),
+   series / epLabel / epOrder (TV series grouping + episode list ordering; K-Drama posts),
    comments (seed comments: name, text, date ISO).
 
    Video demos are real footage, not AI-generated:
@@ -24,6 +25,9 @@ window.POSTS = [
     excerpt:
       "A poised, aching promo read for a love story that refuses to go quietly. Restraint, breath and one perfectly placed pause — K-drama emotion without melodrama.",
     category: "K-Drama",
+    series: "Queen of Tears",
+    epLabel: "Official Trailer",
+    epOrder: 0,
     type: "video",
     date: "2026-12-20",
     video: null,
@@ -79,6 +83,9 @@ window.POSTS = [
     excerpt:
       "A cinematic, fate-and-borders promo voice for a star-crossed love story. Low, steady and a little windblown — built for a trailer that already knows its ending.",
     category: "K-Drama",
+    series: "Crash Landing on You",
+    epLabel: "Official Trailer",
+    epOrder: 0,
     type: "video",
     date: "2026-12-19",
     video: null,
@@ -133,6 +140,9 @@ window.POSTS = [
     excerpt:
       "Bright, breathless and a little time-bent: a promo read for a second-chance romance where every saved moment costs something.",
     category: "K-Drama",
+    series: "Lovely Runner",
+    epLabel: "Official Trailer",
+    epOrder: 0,
     type: "video",
     date: "2026-12-17",
     video: null,
@@ -187,6 +197,9 @@ window.POSTS = [
     excerpt:
       "Sea air, small-town warmth and a smile you can hear. A relaxed, playful promo read for a healing romance that feels like coming home.",
     category: "K-Drama",
+    series: "Hometown Cha-Cha-Cha",
+    epLabel: "Official Trailer",
+    epOrder: 0,
     type: "video",
     date: "2026-12-14",
     video: null,
@@ -550,6 +563,9 @@ window.POSTS = [
     excerpt:
       "A children's game with a body count — read like a playground rhyme gone cold. Flat, polite and quietly terrifying, the way the show itself smiles before it strikes.",
     category: "K-Drama",
+    series: "Squid Game",
+    epLabel: "Official Trailer",
+    epOrder: 0,
     type: "video",
     date: "2026-12-23",
     video: null,
@@ -605,6 +621,9 @@ window.POSTS = [
     excerpt:
       "A high school, a virus, and minutes counting down — read like a heartbeat you're trying to keep steady. Urgent, human, and never shouted over the kids it's trying to protect.",
     category: "K-Drama",
+    series: "All of Us Are Dead",
+    epLabel: "Official Trailer",
+    epOrder: 0,
     type: "video",
     date: "2026-12-22",
     video: null,
@@ -660,6 +679,9 @@ window.POSTS = [
     excerpt:
       "A brilliant lawyer who recites whale facts to calm her mind, in a courtroom that keeps underestimating her. Warm, precise and quietly fearless — a read that smiles and still wins the case.",
     category: "K-Drama",
+    series: "Extraordinary Attorney Woo",
+    epLabel: "Official Trailer",
+    epOrder: 0,
     type: "video",
     date: "2026-12-21",
     video: null,
@@ -715,6 +737,9 @@ window.POSTS = [
     excerpt:
       "The F4 arrive in Sinhala. A scholarship girl with nothing to lose, four heirs with everything, and a whole school holding its breath — dubbed voices carrying every bit of the original fire.",
     category: "K-Drama",
+    series: "Boys Over Flowers",
+    epLabel: "Episode 1 · Sinhala Dubbed",
+    epOrder: 1,
     type: "video",
     date: "2026-12-20",
     video: null,
@@ -770,6 +795,9 @@ window.POSTS = [
     excerpt:
       "A soldier and a doctor, in love and in danger, in Sinhala. Himanthara's dubbed voices keep the heartbeat under every order and every whispered goodbye.",
     category: "K-Drama",
+    series: "Descendants of the Sun",
+    epLabel: "Episode 1 Part 1 · Sinhala Dubbed",
+    epOrder: 1,
     type: "video",
     date: "2026-12-19",
     video: null,
@@ -825,6 +853,9 @@ window.POSTS = [
     excerpt:
       "A paraglider, a border, and a love story that should never have happened — now in Sinhala voices. Soft, windblown and fate-heavy, dubbed without losing the hush.",
     category: "K-Drama",
+    series: "Crash Landing on You",
+    epLabel: "Sinhala Dubbed Clip",
+    epOrder: 1,
     type: "video",
     date: "2026-12-18",
     video: null,
