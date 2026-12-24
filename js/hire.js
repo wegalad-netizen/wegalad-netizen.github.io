@@ -78,9 +78,25 @@
     const form = $("#brief-form");
     if (!form) return;
     const listEl = $("#brief-list"), successEl = $("#brief-success"), emptyEl = $("#brief-empty"), countEl = $("#brief-count");
+    const clamp = (v, max, multiline) => {
+      const s = String(v == null ? "" : v);
+      return (multiline ? s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "") : s.replace(/[\u0000-\u001f\u007f]/g, " ")).trim().slice(0, max);
+    };
     const briefs = () => {
       const raw = store.get("vox_projects", []);
-      return Array.isArray(raw) ? raw.filter((b) => b && typeof b === "object") : [];
+      if (!Array.isArray(raw)) return [];
+      return raw.slice(0, 12).filter((b) => b && typeof b === "object" && !Array.isArray(b)).map((b) => ({
+        id: clamp(b.id, 40),
+        name: clamp(b.name, 80),
+        email: clamp(b.email, 120),
+        type: clamp(b.type, 40) || "Other",
+        usage: clamp(b.usage, 40) || "Not sure yet",
+        words: clamp(b.words, 12),
+        budget: clamp(b.budget, 40),
+        deadline: clamp(b.deadline, 32),
+        script: clamp(b.script, 2000, true),
+        created: clamp(b.created, 32),
+      })).filter((b) => b.id);
     };
 
     function mailtoFor(b) {
@@ -121,7 +137,7 @@
             <span>${ICON.wallet}${esc(b.budget || "Budget open")}</span>
           </div>
           <div class="brief-actions">
-            <a class="btn btn-ghost btn-sm" href="${mailtoFor(b)}">${ICON.mail}<span>Send by email</span></a>
+            <a class="btn btn-ghost btn-sm" href="${esc(mailtoFor(b))}">${ICON.mail}<span>Send by email</span></a>
             <button class="icon-btn" type="button" data-delete-brief="${esc(b.id)}" aria-label="Remove this brief">${ICON.trash}</button>
           </div>
         </li>`;
@@ -188,7 +204,7 @@
             <h3>Brief saved — nice brief, ${esc(data.name.split(" ")[0])}!</h3>
             <p>Your ${esc(data.type.toLowerCase())} project is saved below on this device. To send it to VOX for real, tap the email button — your mail app opens with everything pre-filled.</p>
             <div class="success-actions">
-              <a class="btn btn-primary btn-sm" href="${mailtoFor(data)}">${ICON.mail}<span>Send brief by email</span></a>
+              <a class="btn btn-primary btn-sm" href="${esc(mailtoFor(data))}">${ICON.mail}<span>Send brief by email</span></a>
               <a class="btn btn-ghost btn-sm" href="index.html#demos">${ICON.headphone}<span>Browse demos first</span></a>
             </div>
           </div>`;

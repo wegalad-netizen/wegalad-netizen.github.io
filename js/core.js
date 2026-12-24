@@ -16,7 +16,8 @@
     get(key, fallback) {
       try {
         const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
+        if (typeof raw !== "string" || !raw || raw.length > 500000) return fallback;
+        return JSON.parse(raw);
       } catch (e) { return fallback; }
     },
     set(key, value) {
@@ -156,11 +157,12 @@
   }
 
   function normalizeUser(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const name = String(raw.name || "").trim().replace(/\s+/g, " ").slice(0, 60);
-    const email = String(raw.email || "").trim().toLowerCase().slice(0, 120);
-    const sub = String(raw.sub || "").trim().slice(0, 120);
-    if (name.length < 2 || !sub) return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const name = String(raw.name || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+    const email = String(raw.email || "").trim().toLowerCase().slice(0, 254);
+    const sub = String(raw.sub || "").trim().slice(0, 255);
+    if (name.length < 2 || !sub || /[\u0000-\u001f\u007f]/.test(sub)) return null;
+    if (!email || /[\u0000-\u001f\u007f\s]/.test(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
     const picture = safeMediaUrl(raw.picture);
     return {
       sub, name, email,
@@ -172,7 +174,8 @@
 
   function currentUser() {
     const s = store.get(USER_SESSION_KEY, null);
-    if (!s || typeof s !== "object" || typeof s.exp !== "number" || Date.now() > s.exp) {
+    const maxExp = Date.now() + (USER_SESSION_DAYS + 1) * 86400000;
+    if (!s || typeof s !== "object" || Array.isArray(s) || !Number.isFinite(s.exp) || Date.now() > s.exp || s.exp > maxExp) {
       if (s) store.remove(USER_SESSION_KEY);
       return null;
     }
@@ -208,31 +211,47 @@
     emitAuthChange();
   }
 
-  /* Validate the Google ID token claims (client-side only — see README). */
+  /* Validate Google ID token claims (client-side gate; the Worker re-verifies
+     the signature and every claim on every protected API call). */
+  function googleClaimsError(payload, clientId) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "Google sign-in response was invalid.";
+    const iss = typeof payload.iss === "string" ? payload.iss : "";
+    if (iss !== "accounts.google.com" && iss !== "https://accounts.google.com") return "Unexpected Google token issuer.";
+    if (typeof payload.aud !== "string" || payload.aud !== clientId) return "Google token was issued for a different site.";
+    if (payload.azp !== undefined && (typeof payload.azp !== "string" || payload.azp !== clientId)) return "Google token was issued for a different site.";
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp) || payload.exp <= now) return "Google sign-in expired. Please try again.";
+    if (typeof payload.iat !== "number" || !Number.isFinite(payload.iat) || payload.iat > now + 60 || now - payload.iat > 7200) return "Google sign-in is too old. Please sign in again.";
+    if (payload.nbf !== undefined && (typeof payload.nbf !== "number" || !Number.isFinite(payload.nbf) || payload.nbf > now + 60)) return "Google sign-in is not active yet. Please try again.";
+    if (payload.email_verified !== true && payload.email_verified !== "true") return "Verify your Google account email before signing in.";
+    return "";
+  }
+
   function handleGoogleCredential(credential) {
     const clientId = googleClientId();
     if (!clientId) return { ok: false, error: "Google sign-in is not configured." };
-    const payload = parseJwtPayload(credential);
-    if (!payload) return { ok: false, error: "Google sign-in response was invalid." };
-    const iss = String(payload.iss || "");
-    const now = Math.floor(Date.now() / 1000);
-    if (iss !== "accounts.google.com" && iss !== "https://accounts.google.com") {
-      return { ok: false, error: "Unexpected Google token issuer." };
+    if (typeof credential !== "string" || !credential || credential.length > 4096) {
+      return { ok: false, error: "Google sign-in response was invalid." };
     }
-    if (payload.aud !== clientId) return { ok: false, error: "Google token was issued for a different site." };
-    if (typeof payload.exp !== "number" || payload.exp <= now) return { ok: false, error: "Google sign-in expired. Please try again." };
-    if (!payload.sub) return { ok: false, error: "Google account details were incomplete." };
+    const payload = parseJwtPayload(credential);
+    const claimError = googleClaimsError(payload, clientId);
+    if (claimError) return { ok: false, error: claimError };
+    const sub = typeof payload.sub === "string" ? payload.sub : "";
+    const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+    if (!sub || sub.length > 255 || /[\u0000-\u001f\u007f]/.test(sub) || !email || email.length > 254) {
+      return { ok: false, error: "Google account details were incomplete." };
+    }
     const user = normalizeUser({
-      sub: payload.sub,
-      name: payload.name || String(payload.email || "").split("@")[0],
-      email: payload.email || "",
-      picture: payload.picture || "",
+      sub,
+      name: typeof payload.name === "string" && payload.name.trim() ? payload.name : (email.split("@")[0] || "VOX member"),
+      email,
+      picture: typeof payload.picture === "string" ? payload.picture : "",
       local: false,
-      emailVerified: payload.email_verified === true || payload.email_verified === "true",
+      emailVerified: true,
     });
-    if (!user || !user.email) return { ok: false, error: "Google account details were incomplete." };
+    if (!user) return { ok: false, error: "Google account details were incomplete." };
     if (!setUserSession(user, payload.exp * 1000)) return { ok: false, error: "Could not save your session in this browser." };
-    currentGoogleCredential = String(credential || "");
+    currentGoogleCredential = credential;
     try { sessionStorage.setItem("vox_google_credential", currentGoogleCredential); } catch (e) { /* ignore */ }
     refreshSiteRole().then(() => emitAuthChange());
     return { ok: true, user };
@@ -244,9 +263,14 @@
     let cred = "";
     try { cred = sessionStorage.getItem("vox_google_credential") || ""; } catch (e) { /* ignore */ }
     if (!cred) return;
+    const drop = () => { try { sessionStorage.removeItem("vox_google_credential"); } catch (e) { /* ignore */ } };
+    if (typeof cred !== "string" || cred.length > 4096) { drop(); return; }
     const payload = parseJwtPayload(cred);
-    if (!payload || typeof payload.exp !== "number" || payload.exp <= Math.floor(Date.now() / 1000)) {
-      try { sessionStorage.removeItem("vox_google_credential"); } catch (e) { /* ignore */ }
+    const clientId = googleClientId();
+    if (!clientId || googleClaimsError(payload, clientId)
+      || typeof payload.sub !== "string" || !payload.sub || payload.sub.length > 255 || /[\u0000-\u001f\u007f]/.test(payload.sub)
+      || typeof payload.email !== "string" || !payload.email || payload.email.length > 254) {
+      drop();
       return;
     }
     currentGoogleCredential = cred;
@@ -430,18 +454,18 @@
 
   /* ---------------- URL + HTML sanitising ---------------- */
   function safeMediaUrl(raw) {
-    const s = String(raw || "").trim();
-    if (!s || s.length > 500) return "";
-    if (/^https:\/\/[^\s"'<>]+$/i.test(s)) return s;
-    if (/^(?!\/)(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\/-]*$/.test(s)) return s;
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s || s.length > 500 || /[\u0000-\u001f\u007f]/.test(s) || s.includes("\\")) return "";
+    if (/^https:\/\/[^\s"'<>\\]+$/i.test(s)) return s;
+    if (!s.includes("..") && !s.includes("//") && /^[A-Za-z0-9_][A-Za-z0-9._\/-]*$/.test(s)) return s;
     return "";
   }
 
   function safeHref(raw) {
-    const s = String(raw || "").trim();
-    if (!s || s.length > 500) return "";
-    if (/^(https?:\/\/|mailto:)[^\s"'<>]+$/i.test(s)) return s;
-    if (/^(#|\/)?[A-Za-z0-9._\/#?=&%-]*$/.test(s) && !/^\/\//.test(s)) return s;
+    const s = String(raw == null ? "" : raw).trim();
+    if (!s || s.length > 500 || /[\u0000-\u001f\u007f]/.test(s) || s.includes("\\") || s.includes("..")) return "";
+    if (/^(https?:\/\/|mailto:)[^\s"'<>\\]+$/i.test(s)) return s;
+    if (/^(#|\/)?[A-Za-z0-9._\/#?=&%-]*$/.test(s) && !s.includes("//")) return s;
     return "";
   }
 
@@ -483,6 +507,7 @@
   const ALLOWED_CATS = ["Commercial", "K-Drama", "Character", "Narration", "Audio Drama", "Updates"];
   const CUSTOM_POSTS_KEY = "vox_custom_posts";
   const MAX_CUSTOM_POSTS = 50;
+  const cleanStr = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
   function slugify(str) {
     return String(str || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
@@ -490,26 +515,29 @@
   }
 
   function normalizeCustomPost(raw) {
-    if (!raw || typeof raw !== "object") return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const slug = String(raw.slug || "");
     if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(slug)) return null;
-    const title = String(raw.title || "").trim().slice(0, 120);
-    const excerpt = String(raw.excerpt || "").trim().slice(0, 400);
-    const content = sanitizeHTML(String(raw.content || "")).slice(0, 40000);
+    const title = cleanStr(raw.title, 120);
+    const excerpt = cleanStr(raw.excerpt, 400);
+    const rawContent = String(raw.content == null ? "" : raw.content);
+    if (rawContent.length > 100000) return null;
+    const content = sanitizeHTML(rawContent).slice(0, 80000);
     if (title.length < 3 || excerpt.length < 5 || !content) return null;
     const category = ALLOWED_CATS.includes(raw.category) ? raw.category : "Updates";
     const video = safeMediaUrl(raw.video);
     const youtube = /^[A-Za-z0-9_-]{11}$/.test(String(raw.youtube || "")) ? String(raw.youtube) : "";
     const poster = safeMediaUrl(raw.poster);
     const duration = Math.max(0, Math.min(86400, Number(raw.duration) || 0));
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || "")) ? String(raw.date) : new Date().toISOString().slice(0, 10);
+    const dateRaw = String(raw.date || "");
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) && Number.isFinite(Date.parse(dateRaw + "T00:00:00Z")) ? dateRaw : new Date().toISOString().slice(0, 10);
     const cover = /^cover-[1-6]$/.test(String(raw.cover || "")) ? String(raw.cover) : "cover-1";
     const glyph = String(raw.glyph || "VX").replace(/[^A-Za-z0-9!?&]/g, "").slice(0, 2) || "VX";
     return {
       slug, title, excerpt, category, type: (video || youtube) ? "video" : "update", date,
       video: video || null, youtube: youtube || null, poster: poster || null,
       duration: (video || youtube) ? duration : 0, credit: null, cover, glyph,
-      likes: 0, comments: [], content, custom: true, author: String(raw.author || OWNER_NAME).slice(0, 60),
+      likes: 0, comments: [], content, custom: true, author: cleanStr(raw.author, 60) || OWNER_NAME,
     };
   }
 
@@ -566,7 +594,6 @@
   const DEFAULT_PROFILE = { name: "", avatar: "", signature: "", tagline: "" };
   const DEFAULT_MODERATION = { bannedWords: [] };
   const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,80}$/;
-  const cleanStr = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
   function cleanSlugList(raw, max) {
     const arr = Array.isArray(raw) ? raw : [];
     const out = [];
@@ -578,11 +605,12 @@
     return out;
   }
   function normalizeSiteSettings(raw) {
-    const d = raw && typeof raw === "object" ? raw : {};
-    const s = d.site && typeof d.site === "object" ? d.site : {};
-    const b = s.banner && typeof s.banner === "object" ? s.banner : {};
-    const p = d.profile && typeof d.profile === "object" ? d.profile : {};
-    const m = d.moderation && typeof d.moderation === "object" ? d.moderation : {};
+    const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+    const d = isObj(raw) ? raw : {};
+    const s = isObj(d.site) ? d.site : {};
+    const b = isObj(s.banner) ? s.banner : {};
+    const p = isObj(d.profile) ? d.profile : {};
+    const m = isObj(d.moderation) ? d.moderation : {};
     const featured = String(s.featuredSlug || "");
     const banned = Array.isArray(m.bannedWords) ? m.bannedWords : [];
     const words = [];
@@ -1103,7 +1131,7 @@
   window.addEventListener("pagehide", finishWatch);
   function myList() {
     const s = store.get(MYLIST_KEY, []);
-    return Array.isArray(s) ? s.filter((x) => typeof x === "string") : [];
+    return Array.isArray(s) ? s.filter((x) => typeof x === "string" && /^[a-z0-9][a-z0-9-]{1,80}$/.test(x)).slice(0, 100) : [];
   }
   function inMyList(slug) { return myList().includes(slug); }
   function toggleMyList(slug) {
@@ -1221,8 +1249,10 @@
   function creditHTML(post) {
     const c = post && post.credit;
     if (!c) return "";
+    const url = safeHref(c.url);
+    if (!url) return "";
     const label = c.label || "Preview footage";
-    return `${esc(label)}: <a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a> via ${esc(c.source)} — ${esc(c.license)}.`;
+    return `${esc(label)}: <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a> via ${esc(c.source)} — ${esc(c.license)}.`;
   }
 
   function makeVideoEmbed(post) {
@@ -1245,7 +1275,7 @@
         </div>
         <figcaption class="post-video-foot">
           <span class="post-video-credit">${creditHTML(post)}</span>
-          <span class="post-video-spec"><a href="${esc(c.url || "#")}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a> · ${fmtTime(post.duration)}</span>
+          <span class="post-video-spec"><a href="${esc(safeHref(c.url) || "#")}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a> · ${fmtTime(post.duration)}</span>
         </figcaption>
       </figure>`;
     }
@@ -1446,9 +1476,11 @@
       if (CFG.email) { el.textContent = CFG.email; if (el.tagName === "A") el.href = "mailto:" + CFG.email; }
     });
     $$("[data-socials]").forEach((el) => {
-      el.innerHTML = (CFG.socials || []).map((s) =>
-        `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.label)}" title="${esc(s.label)}">${SOCIAL_ICON[s.id] || ICON.mail}</a>`
-      ).join("");
+      el.innerHTML = (CFG.socials || []).map((s) => {
+        const href = safeHref(s && s.url);
+        if (!href) return "";
+        return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.label)}" title="${esc(s.label)}">${SOCIAL_ICON[s.id] || ICON.mail}</a>`;
+      }).join("");
     });
   }
 
@@ -1475,10 +1507,20 @@
         input.classList.add("invalid"); input.focus();
         return;
       }
-      const list = store.get("vox_newsletter", []);
-      const arr = Array.isArray(list) ? list : [];
-      const already = arr.some((s) => s.email.toLowerCase() === email.toLowerCase());
-      if (!already) { arr.push({ email, date: new Date().toISOString() }); store.set("vox_newsletter", arr); }
+      const rawList = store.get("vox_newsletter", []);
+      const arr = Array.isArray(rawList)
+        ? rawList.slice(0, 200).map((entry) => {
+            const mail = entry && typeof entry === "object" && typeof entry.email === "string"
+              ? entry.email.trim().toLowerCase().slice(0, 254) : "";
+            return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)
+              ? { email: mail, date: cleanStr(entry.date, 32) } : null;
+          }).filter(Boolean)
+        : [];
+      const already = arr.some((s) => s.email === email.toLowerCase());
+      if (!already) {
+        arr.push({ email: email.toLowerCase(), date: new Date().toISOString() });
+        store.set("vox_newsletter", arr.slice(-200));
+      }
       note.textContent = already ? "You're already on the list — nice!" : "You're in! New drops, bloopers and booth notes are on the way.";
       note.classList.remove("error"); note.classList.add("success");
       input.classList.remove("invalid"); input.value = "";

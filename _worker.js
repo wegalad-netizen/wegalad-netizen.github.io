@@ -17,9 +17,37 @@ const DEFAULT_SITE = {
 };
 const DEFAULT_PROFILE = { name: "", avatar: "", signature: "", tagline: "" };
 const DEFAULT_MODERATION = { bannedWords: [] };
+const CSP_POLICY = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; script-src 'self' https://accounts.google.com https://apis.google.com https://www.youtube.com https://static.cloudflareinsights.com; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://oauth2.googleapis.com https://www.youtube.com https://cloudflareinsights.com https://*.cloudflareinsights.com; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: blob:; worker-src 'none'; manifest-src 'self'; upgrade-insecure-requests";
+const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), fullscreen=(self), autoplay=(self \"https://www.youtube.com\" \"https://www.youtube-nocookie.com\")";
+const BLOCKED_STATIC_NAMES = new Set([
+  "_worker", "_worker.js", "_headers", "_redirects", "_routes.json",
+  "schema", "schema.sql", "readme", "readme.md", "license", "license.md",
+  "wrangler", "wrangler.toml", "wrangler.json", "wrangler.jsonc", "package", "package.json",
+  "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "deno.json", "tsconfig.json",
+  "vite.config.js", "vite.config.ts", "deploy.js", ".env", ".dev.vars", ".gitignore",
+]);
+const BLOCKED_STATIC_EXT = [
+  ".md", ".sql", ".toml", ".lock", ".map", ".env", ".bak", ".orig", ".tmp", ".swp",
+  ".yml", ".yaml", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".py", ".sh", ".bash", ".php", ".rb", ".ini", ".log",
+];
+const BLOCKED_STATIC_DIRS = new Set(["functions", "node_modules", "tests", "test", "scripts"]);
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+class HttpError extends Error {
+  constructor(status, message, headers) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+    this.headers = headers || null;
+  }
+}
+function isPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function json(data, status = 200, extraHeaders = null) {
+  const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+  if (extraHeaders) Object.assign(headers, extraHeaders);
+  return new Response(JSON.stringify(data), { status, headers });
 }
 function safeHeaders(response) {
   const headers = new Headers(response.headers);
@@ -27,15 +55,61 @@ function safeHeaders(response) {
   headers.set("referrer-policy", "strict-origin-when-cross-origin");
   headers.set("x-frame-options", "DENY");
   headers.set("cross-origin-opener-policy", "same-origin-allow-popups");
+  headers.set("cross-origin-resource-policy", "same-origin");
+  headers.set("x-permitted-cross-domain-policies", "none");
   return headers;
 }
 function secureResponse(response, url) {
   const headers = safeHeaders(response);
   if (url.protocol === "https:") headers.set("strict-transport-security", "max-age=31536000");
-  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), fullscreen=(self), autoplay=(self \"https://www.youtube.com\" \"https://www.youtube-nocookie.com\")");
-  headers.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; script-src 'self' https://accounts.google.com https://apis.google.com https://www.youtube.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://oauth2.googleapis.com https://www.youtube.com https://cloudflareinsights.com https://*.cloudflareinsights.com; frame-src https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' https: blob:; upgrade-insecure-requests");
-  if (url.pathname === "/studio.html") headers.set("cache-control", "no-store");
+  headers.set("permissions-policy", PERMISSIONS_POLICY);
+  headers.set("content-security-policy", CSP_POLICY);
+  if (url.pathname === "/studio.html" || url.pathname === "/studio") headers.set("cache-control", "no-store");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+function isApiPath(pathname) {
+  return pathname === "/api" || pathname.startsWith("/api/");
+}
+function isBlockedStaticPath(pathname) {
+  let decoded = String(pathname || "");
+  for (let i = 0; i < 5; i++) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    } catch { return true; }
+  }
+  if (!decoded || decoded.includes("\0") || decoded.includes("\\") || decoded.includes("//")) return true;
+  if (/[\u0000-\u001f\u007f]/.test(decoded)) return true;
+  const segments = decoded.split("/").filter(Boolean);
+  for (const segment of segments) {
+    if (!segment || segment === "." || segment === ".." || segment.startsWith(".")) return true;
+  }
+  const lower = segments.map((segment) => segment.toLowerCase());
+  if (lower.some((segment) => BLOCKED_STATIC_DIRS.has(segment))) return true;
+  const base = (lower[lower.length - 1] || "").replace(/[.\s]+$/g, "");
+  if (BLOCKED_STATIC_NAMES.has(base)) return true;
+  if (BLOCKED_STATIC_EXT.some((ext) => base.endsWith(ext))) return true;
+  return false;
+}
+
+/* In-memory per-isolate throttles (best effort, cheap, bounded). */
+const rateBuckets = new Map();
+function clientKey(request) {
+  const raw = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+  return String(raw).split(",")[0].trim().slice(0, 64) || "anonymous";
+}
+function allowRate(bucket, key, limit, windowMs) {
+  const now = Date.now();
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets) { if (!v || v.reset <= now) rateBuckets.delete(k); }
+    if (rateBuckets.size > 5000) rateBuckets.clear();
+  }
+  const id = bucket + ":" + key;
+  let entry = rateBuckets.get(id);
+  if (!entry || entry.reset <= now) { entry = { count: 0, reset: now + windowMs }; rateBuckets.set(id, entry); }
+  entry.count++;
+  return entry.count <= limit;
 }
 /* Parse a single HTTP byte range. Returns null for unsupported/invalid syntax (serve 200),
    "unsatisfiable" for a 416, or { start, end } (inclusive, 0-based). */
@@ -187,8 +261,10 @@ async function withMediaRanges(request, response) {
 }
 async function readJson(request, maxBytes = 200000) {
   const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > maxBytes) throw new Error("Request body is too large.");
+  if (Number.isFinite(declared) && declared > maxBytes) throw new HttpError(413, "Request body is too large.");
   if (!request.body) return {};
+  const contentType = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") throw new HttpError(415, "Request body must use application/json.");
   const reader = request.body.getReader();
   const chunks = [];
   let total = 0;
@@ -196,80 +272,343 @@ async function readJson(request, maxBytes = 200000) {
     const { value, done } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > maxBytes) { await reader.cancel(); throw new Error("Request body is too large."); }
+    if (total > maxBytes) {
+      try { await reader.cancel(); } catch (e) { /* ignore */ }
+      throw new HttpError(413, "Request body is too large.");
+    }
     chunks.push(value);
   }
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  try { return JSON.parse(new TextDecoder().decode(bytes)); }
-  catch { throw new Error("Request body must be valid JSON."); }
+  let parsed;
+  try { parsed = JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { throw new HttpError(400, "Request body must be valid JSON."); }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpError(400, "Request body must be a JSON object.");
+  return parsed;
 }
 function base64urlBytes(value) {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const s = String(value == null ? "" : value);
+  if (!s || s.length > 8192 || !/^[A-Za-z0-9_-]+$/.test(s)) throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  try {
+    const normalized = s.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+    return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  } catch {
+    throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  }
 }
 function decodePart(value) {
-  return JSON.parse(new TextDecoder().decode(base64urlBytes(value)));
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(base64urlBytes(value)));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    return parsed;
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  }
 }
 async function googleKeys() {
   if (googleKeysCache && Date.now() < googleKeysUntil) return googleKeysCache;
-  const response = await fetch(GOOGLE_KEYS_URL, { cf: { cacheTtl: 300, cacheEverything: true } });
-  if (!response.ok) throw new Error("Could not load Google signing keys.");
-  const body = await response.json();
+  let response, body;
+  try {
+    response = await fetch(GOOGLE_KEYS_URL, { cf: { cacheTtl: 300, cacheEverything: true } });
+    if (!response.ok) throw new Error("bad status");
+    body = await response.json();
+  } catch (e) {
+    throw new HttpError(503, "Google sign-in is temporarily unavailable. Try again shortly.");
+  }
+  if (!body || !Array.isArray(body.keys)) throw new HttpError(503, "Google sign-in is temporarily unavailable. Try again shortly.");
   const maxAge = Number((response.headers.get("cache-control") || "").match(/max-age=(\d+)/)?.[1] || 300);
-  googleKeysCache = body.keys || [];
-  googleKeysUntil = Date.now() + Math.max(60, Math.min(maxAge, 3600)) * 1000;
+  googleKeysCache = body.keys;
+  googleKeysUntil = Date.now() + Math.max(60, Math.min(Number.isFinite(maxAge) ? maxAge : 300, 3600)) * 1000;
   return googleKeysCache;
 }
 async function verifyGoogleToken(token, env) {
-  if (!env.GOOGLE_CLIENT_ID) throw new Error("Google sign-in is not configured on the server.");
-  const parts = String(token || "").split(".");
-  if (parts.length !== 3) throw new Error("Invalid Google sign-in token.");
+  if (!env.GOOGLE_CLIENT_ID) throw new HttpError(503, "Google sign-in is not configured.");
+  const raw = String(token || "");
+  if (!raw || raw.length > 4096) throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  const parts = raw.split(".");
+  if (parts.length !== 3) throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
   const header = decodePart(parts[0]);
   const claims = decodePart(parts[1]);
-  if (header.alg !== "RS256" || !header.kid) throw new Error("Unsupported Google sign-in token.");
-  let jwk = (await googleKeys()).find((key) => key.kid === header.kid);
+  if (header.alg !== "RS256" || typeof header.kid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(header.kid)) {
+    throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  }
+  let jwk = (await googleKeys()).find((key) => key && key.kid === header.kid);
   if (!jwk) {
     googleKeysUntil = 0;
-    jwk = (await googleKeys()).find((key) => key.kid === header.kid);
+    jwk = (await googleKeys()).find((key) => key && key.kid === header.kid);
   }
-  if (!jwk) throw new Error("Google signing key was not found. Sign in again.");
-  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, base64urlBytes(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
-  if (!valid) throw new Error("Google token signature check failed. Sign in again.");
-  if (!["accounts.google.com", "https://accounts.google.com"].includes(claims.iss)) throw new Error("Google token issuer check failed.");
-  if (String(claims.aud || "") !== String(env.GOOGLE_CLIENT_ID || "").trim()) throw new Error("Google client ID mismatch. Check the Production GOOGLE_CLIENT_ID setting in Cloudflare.");
-  if (!Number.isFinite(Number(claims.exp)) || Number(claims.exp) * 1000 <= Date.now()) throw new Error("Google sign-in token expired. Sign in again.");
-  if (claims.email_verified !== true && claims.email_verified !== "true") throw new Error("Google account email is not verified.");
+  if (!isPlainObject(jwk) || String(jwk.kty || "") !== "RSA"
+    || (jwk.use !== undefined && jwk.use !== "sig") || (jwk.alg !== undefined && jwk.alg !== "RS256")
+    || typeof jwk.n !== "string" || typeof jwk.e !== "string"
+    || !/^[A-Za-z0-9_-]{64,2048}$/.test(jwk.n) || !/^[A-Za-z0-9_-]{1,32}$/.test(jwk.e)) {
+    throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  }
+  let valid = false;
+  try {
+    const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, base64urlBytes(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+  } catch (e) { valid = false; }
+  if (!valid) throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  const clientId = String(env.GOOGLE_CLIENT_ID || "").trim();
+  if (typeof claims.iss !== "string" || !["accounts.google.com", "https://accounts.google.com"].includes(claims.iss)) throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  if (typeof claims.aud !== "string" || claims.aud !== clientId) throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  if (claims.azp !== undefined && (typeof claims.azp !== "string" || claims.azp !== clientId)) throw new HttpError(401, "Google sign-in could not be verified. Sign in again.");
+  if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) throw new HttpError(401, "Google sign-in expired. Sign in again.");
+  if (claims.email_verified !== true && claims.email_verified !== "true") throw new HttpError(401, "Verify your Google account email before signing in.");
   const now = Math.floor(Date.now() / 1000);
-  const issuedAt = Number(claims.iat);
-  if (!Number.isFinite(issuedAt) || issuedAt > now + 60 || now - issuedAt > 7200) throw new Error("Google sign-in token is too old. Sign in again.");
-  const email = String(claims.email || "").trim().toLowerCase();
-  const sub = String(claims.sub || "");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !sub || sub.length > 255) throw new Error("Google account details were invalid.");
+  if (typeof claims.iat !== "number" || !Number.isFinite(claims.iat) || claims.iat > now + 60 || now - claims.iat > 7200) throw new HttpError(401, "Google sign-in is too old. Sign in again.");
+  if (claims.nbf !== undefined && (typeof claims.nbf !== "number" || !Number.isFinite(claims.nbf) || claims.nbf > now + 60)) throw new HttpError(401, "Google sign-in is not active yet. Sign in again.");
+  const email = cleanEmail(typeof claims.email === "string" ? claims.email : "");
+  const sub = typeof claims.sub === "string" ? claims.sub : "";
+  if (!email || !sub || sub.length > 255 || /[\u0000-\u001f\u007f]/.test(sub)) throw new HttpError(401, "Google account details were invalid.");
   const rawPic = String(claims.picture || "");
-  const picture = /^https:\/\/[^\s"'<>]+$/i.test(rawPic) && rawPic.length <= 500 ? rawPic : "";
-  return { email, sub, name: String(claims.name || "VOX member").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 60) || "VOX member", picture };
+  const picture = /^https:\/\/[^\s"'<>\\]+$/i.test(rawPic) && rawPic.length <= 500 ? rawPic : "";
+  const name = cleanText(claims.name, 60) || "VOX member";
+  return { email, sub, name, picture };
 }
 
 /* ---------------- text + settings helpers ---------------- */
 function cleanText(value, max) {
   return String(value == null ? "" : value).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
+function cleanEmail(value) {
+  const email = String(value == null ? "" : value).trim().toLowerCase();
+  if (!email || email.length > 254 || /[\u0000-\u001f\u007f\s]/.test(email)) return "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "";
+}
 function safeLinkUrl(raw) {
-  const s = String(raw || "").trim();
-  if (!s || s.length > 300) return "";
-  if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
-  if (/^(?!\/)(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._#?=&%/-]*$/.test(s)) return s;
+  const s = String(raw == null ? "" : raw).trim();
+  if (!s || s.length > 500 || /[\u0000-\u001f\u007f]/.test(s) || s.includes("\\") || s.includes("..")) return "";
+  if (/^(https?:\/\/|mailto:)[^\s"'<>\\]+$/i.test(s)) return s;
+  if (/^(#|\/)?[A-Za-z0-9._\/#?=&%-]*$/.test(s) && !s.includes("//")) return s;
   return "";
 }
 function safeMedia(value) {
-  const url = String(value || "").trim();
-  if (!url) return "";
-  if (/^https:\/\//i.test(url)) return url.length <= 500 ? url : "";
-  return !url.includes("..") && !url.startsWith("/") && /^[a-z0-9_./-]+$/i.test(url) && url.length <= 500 ? url : "";
+  const url = String(value == null ? "" : value).trim();
+  if (!url || url.length > 500 || /[\u0000-\u001f\u007f]/.test(url) || url.includes("\\")) return "";
+  if (/^https:\/\/[^\s"'<>\\]+$/i.test(url)) return url;
+  return !url.includes("..") && !url.includes("//") && /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(url) ? url : "";
+}
+function isIsoDate(value) {
+  const s = String(value == null ? "" : value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const t = Date.parse(s + "T00:00:00Z");
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+}
+function cleanCommentText(value, max = 600) {
+  return String(value == null ? "" : value).replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, max);
+}
+function cleanStoredComment(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (typeof raw.name !== "string" || typeof raw.text !== "string") return null;
+  const name = cleanText(raw.name, 60);
+  const text = cleanCommentText(raw.text, 600);
+  if (!name || !text) return null;
+  const out = {
+    name, text,
+    date: cleanText(raw.date || raw.createdAt || "", 40),
+    owner: raw.owner === true,
+    admin: raw.admin === true,
+  };
+  const picture = safeMedia(raw.picture);
+  if (picture) out.picture = picture;
+  return out;
+}
+function sanitizeGlyph(value) {
+  return String(value == null ? "" : value).replace(/[^A-Za-z0-9!?&]/g, "").slice(0, 2);
+}
+function sanitizeCredit(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const url = safeLinkUrl(raw.url);
+  if (!url) return null;
+  return {
+    label: cleanText(raw.label, 60), title: cleanText(raw.title, 120), url,
+    source: cleanText(raw.source, 60), license: cleanText(raw.license, 80),
+  };
+}
+
+/* ---------------- rich text sanitizer (server-side, whitelist) ---------------- */
+const RICH_ALLOWED = new Set(["p", "br", "h2", "h3", "h4", "ul", "ol", "li", "strong", "em", "b", "i", "blockquote", "a", "code", "pre"]);
+const RICH_VOID_DROP = new Set(["area", "base", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+const RICH_DROP_CONTAINER = new Set([
+  "script", "style", "iframe", "object", "form", "button", "textarea", "select", "option", "optgroup",
+  "svg", "math", "noscript", "template", "canvas", "video", "audio", "title", "xmp", "noembed",
+  "noframes", "plaintext", "applet", "frame", "frameset",
+]);
+function decodeHtmlEntities(value) {
+  return String(value == null ? "" : value).replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);?/gi, (match, entity) => {
+    const e = entity.toLowerCase();
+    if (e[0] === "#") {
+      const code = e[1] === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      if (Number.isFinite(code) && code > 0 && code <= 0x10ffff) {
+        try { return String.fromCodePoint(code); } catch (err) { return ""; }
+      }
+      return "";
+    }
+    const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", colon: ":", tab: "\t", newline: "\n", sol: "/", bsol: "\\" };
+    return Object.prototype.hasOwnProperty.call(named, e) ? named[e] : match;
+  });
+}
+function escapeHtmlAttr(value) {
+  return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeHtmlText(value) {
+  return String(value == null ? "" : value).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+/* Parse one tag starting at input[start] === "<". Returns null if it is not a well-formed tag. */
+function parseHtmlTag(input, start) {
+  let i = start + 1;
+  if (i >= input.length) return null;
+  const first = input[i];
+  if (first === "!") {
+    if (input.startsWith("<!--", start)) {
+      const end = input.indexOf("-->", start + 4);
+      return { type: "comment", end: end === -1 ? input.length : end + 3 };
+    }
+    const end = input.indexOf(">", start + 2);
+    return end === -1 ? null : { type: "decl", end: end + 1 };
+  }
+  if (first === "?") {
+    const end = input.indexOf(">", start + 2);
+    return end === -1 ? null : { type: "decl", end: end + 1 };
+  }
+  let closing = false;
+  if (first === "/") { closing = true; i++; }
+  if (!/[A-Za-z]/.test(input[i] || "")) return null;
+  const nameStart = i;
+  while (i < input.length && /[A-Za-z0-9:-]/.test(input[i])) i++;
+  const name = input.slice(nameStart, i).toLowerCase();
+  if (closing) {
+    const end = input.indexOf(">", i);
+    if (end === -1) return null;
+    return { type: "close", name, end: end + 1 };
+  }
+  let href = null, hrefSeen = false, selfClosing = false;
+  while (i < input.length) {
+    while (i < input.length && /\s/.test(input[i])) i++;
+    if (input[i] === "/" && input[i + 1] === ">") { selfClosing = true; return { type: "open", name, href, hrefSeen, selfClosing, end: i + 2 }; }
+    if (i >= input.length) return null;
+    if (input[i] === ">") return { type: "open", name, href, hrefSeen, selfClosing, end: i + 1 };
+    const attrStart = i;
+    while (i < input.length && !/[\s=/>]/.test(input[i])) i++;
+    const attrName = input.slice(attrStart, i).toLowerCase();
+    while (i < input.length && /\s/.test(input[i])) i++;
+    let attrValue = "";
+    if (input[i] === "=") {
+      i++;
+      while (i < input.length && /\s/.test(input[i])) i++;
+      if (input[i] === '"' || input[i] === "'") {
+        const quote = input[i++];
+        const valueStart = i;
+        while (i < input.length && input[i] !== quote) i++;
+        if (i >= input.length) return null;
+        attrValue = input.slice(valueStart, i);
+        i++;
+      } else {
+        const valueStart = i;
+        while (i < input.length && !/[\s>]/.test(input[i])) i++;
+        attrValue = input.slice(valueStart, i);
+      }
+    }
+    if (!hrefSeen && attrName === "href") { hrefSeen = true; href = attrValue; }
+    if (i === attrStart) i++;
+  }
+  return null;
+}
+function skipDroppedElement(input, pos, tagName) {
+  let depth = 1;
+  let i = pos;
+  while (i < input.length) {
+    const lt = input.indexOf("<", i);
+    if (lt === -1) return input.length;
+    const tag = parseHtmlTag(input, lt);
+    if (!tag) { i = lt + 1; continue; }
+    i = tag.end;
+    if (tag.type === "open" && tag.name === tagName && !tag.selfClosing) depth++;
+    else if (tag.type === "close" && tag.name === tagName) {
+      depth--;
+      if (depth <= 0) return i;
+    }
+  }
+  return input.length;
+}
+function sanitizeRichHtml(html) {
+  const src = String(html == null ? "" : html).replace(/\u0000/g, "").replace(/\r\n?/g, "\n");
+  let out = "";
+  let i = 0;
+  const stack = [];
+  const closeTop = () => {
+    const tag = stack.pop();
+    if (tag) out += "</" + tag + ">";
+  };
+  while (i < src.length) {
+    const lt = src.indexOf("<", i);
+    if (lt === -1) {
+      out += escapeHtmlText(src.slice(i));
+      break;
+    }
+    if (lt > i) out += escapeHtmlText(src.slice(i, lt));
+    const tag = parseHtmlTag(src, lt);
+    if (!tag) {
+      out += "&lt;";
+      i = lt + 1;
+      continue;
+    }
+    i = tag.end;
+    if (tag.type === "comment" || tag.type === "decl") continue;
+    if (tag.type === "close") {
+      if (!RICH_ALLOWED.has(tag.name) || tag.name === "br") continue;
+      const index = stack.lastIndexOf(tag.name);
+      if (index === -1) continue;
+      while (stack.length > index) closeTop();
+      continue;
+    }
+    const name = tag.name;
+    if (name === "br") { out += "<br>"; continue; }
+    if (RICH_VOID_DROP.has(name)) continue;
+    if (RICH_DROP_CONTAINER.has(name)) {
+      if (!tag.selfClosing) i = skipDroppedElement(src, i, name);
+      continue;
+    }
+    if (!RICH_ALLOWED.has(name)) continue;
+    if (name === "a") {
+      while (stack.length && stack[stack.length - 1] === "a") closeTop();
+      const href = tag.hrefSeen ? safeLinkUrl(decodeHtmlEntities(tag.href || "")) : "";
+      if (!href) continue;
+      out += '<a href="' + escapeHtmlAttr(href) + '"';
+      if (/^https?:\/\//i.test(href)) out += ' target="_blank" rel="noopener noreferrer"';
+      out += ">";
+      stack.push("a");
+      continue;
+    }
+    if (name === "p" && stack[stack.length - 1] === "p") closeTop();
+    if (name === "li") {
+      const lastLi = stack.lastIndexOf("li");
+      const lastList = Math.max(stack.lastIndexOf("ul"), stack.lastIndexOf("ol"));
+      if (lastLi > lastList) { while (stack.length > lastLi) closeTop(); }
+    }
+    out += "<" + name + ">";
+    stack.push(name);
+  }
+  while (stack.length) closeTop();
+  return out;
+}
+const richHtmlCache = new Map();
+function cachedSanitizeRichHtml(html) {
+  const src = String(html == null ? "" : html);
+  if (!src) return "";
+  if (richHtmlCache.has(src)) return richHtmlCache.get(src);
+  const out = sanitizeRichHtml(src);
+  if (richHtmlCache.size >= 60) {
+    const firstKey = richHtmlCache.keys().next().value;
+    richHtmlCache.delete(firstKey);
+  }
+  richHtmlCache.set(src, out);
+  return out;
 }
 function slugify(value) {
   return String(value || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/g, "") || "post";
@@ -311,8 +650,7 @@ function sanitizeSite(raw, base) {
 function sanitizeProfile(raw, base) {
   const src = raw && typeof raw === "object" ? raw : {};
   const cur = base || DEFAULT_PROFILE;
-  let avatar = hasKey(src, "avatar") ? String(src.avatar || "").trim() : String(cur.avatar || "");
-  if (avatar && !safeMedia(avatar)) avatar = "";
+  const avatar = safeMedia(hasKey(src, "avatar") ? src.avatar : cur.avatar);
   return {
     name: hasKey(src, "name") ? cleanText(src.name, 40) : cleanText(cur.name, 40),
     avatar,
@@ -344,6 +682,11 @@ function parseAdminPermissions(raw) {
     if (ADMIN_PERMS.has(s) && !out.includes(s)) out.push(s);
   }
   return out;
+}
+function invalidPermissionList(raw) {
+  if (raw === undefined) return false;
+  if (!Array.isArray(raw) || raw.length > ALL_PERMS.length) return true;
+  return raw.some((p) => typeof p !== "string" || !ADMIN_PERMS.has(p.trim().toLowerCase()));
 }
 async function readSetting(env, key, fallback) {
   if (!env.VOX_DB) return fallback;
@@ -401,13 +744,14 @@ async function touchSeen(env, table, email, last) {
   try { await env.VOX_DB.prepare("UPDATE " + table + " SET last_seen_at = ?1 WHERE email = ?2").bind(new Date().toISOString(), email).run(); } catch (e) { /* ignore */ }
 }
 async function authorize(request, env) {
-  if (!env.VOX_DB) throw new Error("The VOX_DB database binding is missing.");
-  const match = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
+  if (!env.VOX_DB) throw new HttpError(503, "Studio storage is not available.");
+  const match = (request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i);
   if (!match) return null;
+  if (!allowRate("auth", clientKey(request), 600, 60000)) throw new HttpError(429, "Too many sign-in attempts. Please wait a minute and try again.", { "retry-after": "60" });
   const user = await verifyGoogleToken(match[1], env);
   if (!user.email || !user.sub) return null;
-  const ownerEmail = String(env.OWNER_EMAIL || "").trim().toLowerCase();
-  if (!ownerEmail) throw new Error("The OWNER_EMAIL secret is missing.");
+  const ownerEmail = cleanEmail(env.OWNER_EMAIL);
+  if (!ownerEmail) throw new HttpError(503, "Site ownership is not configured.");
   if (user.email === ownerEmail) return { ...user, role: "owner", permissions: ALL_PERMS.slice(), suspended: false };
   const ownerRow = await env.VOX_DB.prepare("SELECT email, suspended, last_seen_at FROM site_owners WHERE email = ?1").bind(user.email).first();
   if (ownerRow) {
@@ -433,24 +777,29 @@ const canCurate = (user) => hasPerm(user, "curate");
 
 /* ---------------- post helpers ---------------- */
 function parsePostBody(body) {
-  const title = String(body.title || "").trim();
-  const excerpt = String(body.excerpt || "").trim();
-  const content = String(body.content || "").trim();
-  const category = String(body.category || "Updates");
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "Invalid post data." };
+  const rawTitle = String(body.title == null ? "" : body.title).trim();
+  const rawExcerpt = String(body.excerpt == null ? "" : body.excerpt).trim();
+  const rawContent = String(body.content == null ? "" : body.content).trim();
+  const title = cleanText(rawTitle, 120);
+  const excerpt = cleanText(rawExcerpt, 400);
+  const content = sanitizeRichHtml(rawContent);
+  const category = typeof body.category === "string" ? body.category : "Updates";
   const video = safeMedia(body.video);
   const poster = safeMedia(body.poster);
   const youtube = /^[A-Za-z0-9_-]{11}$/.test(String(body.youtube || "")) ? String(body.youtube) : "";
   const duration = Math.max(0, Math.min(86400, Number(body.duration) || 0));
-  if (title.length < 3 || title.length > 120) return { error: "Title must be 3–120 characters." };
-  if (excerpt.length < 10 || excerpt.length > 400) return { error: "Excerpt must be 10–400 characters." };
-  if (content.length > 40000) return { error: "Post content must be 40,000 characters or less." };
+  if (rawTitle.length < 3 || rawTitle.length > 120 || title.length < 3) return { error: "Title must be 3–120 characters." };
+  if (rawExcerpt.length < 10 || rawExcerpt.length > 400 || excerpt.length < 10) return { error: "Excerpt must be 10–400 characters." };
+  if (rawContent.length > 40000) return { error: "Post content must be 40,000 characters or less." };
+  if (content.length > 80000) return { error: "Post content is too complex after cleaning up the HTML." };
   const plainContent = content.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/&[a-z0-9#]+;/gi, " ").trim();
   if (plainContent.length < 10) return { error: "Post content needs at least 10 characters of readable text." };
   if (!ALLOWED_CATS.has(category)) return { error: "Choose one of the listed post categories." };
   if (body.video && !video) return { error: "Video URL must be HTTPS or a safe relative path without '..'." };
   if (body.poster && !poster) return { error: "Poster URL must be HTTPS or a safe relative path without '..'." };
   if ((video || youtube) && !duration) return { error: "Add the video duration in seconds." };
-  let status = String(body.status || "published").toLowerCase();
+  let status = typeof body.status === "string" ? body.status.toLowerCase() : "published";
   if (!POST_STATUSES.has(status)) status = "published";
   let scheduledAt = "";
   if (status === "scheduled") {
@@ -464,28 +813,73 @@ function parsePostBody(body) {
     status, scheduledAt,
   };
 }
-function buildPostPayload({ slug, fields, author, date, glyph, existing }) {
-  const base = existing && typeof existing === "object" ? existing : {};
+function sanitizeStoredPost(p) {
+  if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const slug = SLUG_RE.test(String(p.slug || "")) ? String(p.slug) : "";
+  const title = cleanText(p.title, 120);
+  const excerpt = cleanText(p.excerpt, 400);
+  const content = cachedSanitizeRichHtml(p.content);
+  const category = ALLOWED_CATS.has(p.category) ? p.category : "Updates";
+  const video = p.video ? safeMedia(p.video) || null : null;
+  const youtube = /^[A-Za-z0-9_-]{11}$/.test(String(p.youtube || "")) ? String(p.youtube) : null;
+  const poster = p.poster ? safeMedia(p.poster) || null : null;
+  const rawDate = cleanText(p.date, 32);
+  const validDate = isIsoDate(rawDate.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(rawDate);
+  const date = validDate ? rawDate : "";
+  const comments = [];
+  if (Array.isArray(p.comments)) {
+    for (const item of p.comments.slice(0, 100)) {
+      const c = cleanStoredComment(item);
+      if (c) comments.push(c);
+    }
+  }
+  const likesNum = Number(p.likes);
   return {
-    ...base,
+    slug, title, excerpt, category,
+    type: (video || youtube) ? "video" : "update",
+    date, video, youtube, poster,
+    duration: Math.max(0, Math.min(86400, Number(p.duration) || 0)),
+    credit: sanitizeCredit(p.credit),
+    cover: /^cover-[1-6]$/.test(String(p.cover || "")) ? String(p.cover) : "cover-1",
+    glyph: sanitizeGlyph(p.glyph) || "VX",
+    likes: Number.isFinite(likesNum) && likesNum > 0 ? Math.min(1000000000, Math.floor(likesNum)) : 0,
+    comments, content, custom: true,
+    author: cleanText(p.author, 60) || "VOX",
+  };
+}
+function buildPostPayload({ slug, fields, author, date, glyph, existing }) {
+  const base = existing && typeof existing === "object" && !Array.isArray(existing) ? existing : {};
+  const cover = /^cover-[1-6]$/.test(String(base.cover || "")) ? String(base.cover) : "cover-1";
+  const likesNum = Number(base.likes);
+  const likes = Number.isFinite(likesNum) && likesNum > 0 ? Math.min(1000000000, Math.floor(likesNum)) : 0;
+  const comments = [];
+  if (Array.isArray(base.comments)) {
+    for (const item of base.comments.slice(0, 100)) {
+      const c = cleanStoredComment(item);
+      if (c) comments.push(c);
+    }
+  }
+  const rawDate = cleanText(base.date, 32);
+  const baseDate = /^\d{4}-\d{2}-\d{2}/.test(rawDate) ? rawDate : "";
+  return {
     slug,
     title: fields.title,
     excerpt: fields.excerpt,
     category: fields.category,
     type: (fields.video || fields.youtube) ? "video" : "update",
-    date: date || (typeof base.date === "string" && base.date) || new Date().toISOString().slice(0, 10),
+    date: date || baseDate || new Date().toISOString().slice(0, 10),
     video: fields.video,
     youtube: fields.youtube,
     poster: fields.poster,
     duration: fields.duration,
-    credit: base.credit || null,
-    cover: base.cover || "cover-1",
-    glyph: base.glyph || glyph || "VX",
-    likes: Number.isFinite(Number(base.likes)) ? Number(base.likes) : 0,
-    comments: Array.isArray(base.comments) ? base.comments : [],
+    credit: sanitizeCredit(base.credit),
+    cover,
+    glyph: sanitizeGlyph(base.glyph) || sanitizeGlyph(glyph) || "VX",
+    likes,
+    comments,
     content: fields.content,
     custom: true,
-    author: author || base.author || "VOX",
+    author: author || cleanText(base.author, 60) || "VOX",
   };
 }
 function rowPayload(row) {
@@ -512,14 +906,19 @@ function isPublicRow(row) {
   return false;
 }
 function studioPost(row) {
-  const p = rowPayload(row);
+  const p = sanitizeStoredPost(rowPayload(row));
   if (!p) return null;
   return { ...p, status: effectiveStatus(row), scheduledAt: row.scheduled_at || "", deletedAt: row.deleted_at || "", updatedAt: row.updated_at || "", trashed: !!row.deleted_at };
 }
 function publicComment(row) {
+  const picture = safeMedia(row.picture || "");
   return {
-    id: row.id, slug: row.slug, name: row.name, text: row.text, date: row.created_at,
-    picture: row.picture || "", owner: Number(row.owner) === 1, admin: Number(row.admin) === 1,
+    id: String(row.id || ""), slug: String(row.slug || ""),
+    name: cleanText(row.name, 60) || "VOX listener",
+    text: cleanCommentText(row.text, 600),
+    date: cleanText(row.created_at, 40),
+    picture: picture || "",
+    owner: Number(row.owner) === 1, admin: Number(row.admin) === 1,
     pinned: Number(row.pinned) === 1, featured: Number(row.featured) === 1,
     hidden: Number(row.hidden) === 1,
   };
@@ -572,9 +971,35 @@ async function handleCommentsGet(request, env, url) {
 }
 
 /* ---------------- main API router ---------------- */
+function apiRoute(pathname) {
+  if (pathname === "/api/settings") return { allow: ["GET", "PUT"] };
+  if (pathname === "/api/posts") return { allow: ["GET", "POST"] };
+  if (/^\/api\/posts\/[a-z0-9-]+$/.test(pathname)) return { allow: ["PUT", "DELETE"] };
+  if (/^\/api\/posts\/[a-z0-9-]+\/restore$/.test(pathname)) return { allow: ["POST"] };
+  if (pathname === "/api/comments") return { allow: ["GET", "POST"] };
+  if (/^\/api\/comments\/[A-Za-z0-9-]{8,64}$/.test(pathname)) return { allow: ["PATCH", "DELETE"] };
+  if (pathname === "/api/events") return { allow: ["POST"] };
+  if (pathname === "/api/session") return { allow: ["GET"] };
+  if (pathname === "/api/admins") return { allow: ["GET", "POST", "PATCH", "DELETE"] };
+  if (pathname === "/api/analytics") return { allow: ["GET"] };
+  if (pathname === "/api/activity") return { allow: ["GET"] };
+  if (pathname === "/api/restore") return { allow: ["POST"] };
+  return null;
+}
 async function handleApi(request, env, url) {
-  if (["POST", "DELETE", "PUT", "PATCH"].includes(request.method) && request.headers.get("origin") !== url.origin) {
-    return json({ error: "This request must come from the VOX website." }, 403);
+  if (["POST", "DELETE", "PUT", "PATCH"].includes(request.method)) {
+    if (request.headers.get("origin") !== url.origin) {
+      return json({ error: "This request must come from the VOX website." }, 403);
+    }
+    const fetchSite = request.headers.get("sec-fetch-site");
+    if (fetchSite && fetchSite !== "same-origin") {
+      return json({ error: "This request must come from the VOX website." }, 403);
+    }
+  }
+  const route = apiRoute(url.pathname);
+  if (!route) return json({ error: "Not found." }, 404);
+  if (!route.allow.includes(request.method)) {
+    return json({ error: "Method not allowed." }, 405, { allow: route.allow.join(", ") });
   }
 
   /* Public read endpoints */
@@ -594,18 +1019,24 @@ async function handleApi(request, env, url) {
   if (url.pathname === "/api/posts" && request.method === "GET" && url.searchParams.get("studio") !== "1") {
     if (!env.VOX_DB) return json({ posts: [], configured: false });
     const rows = await env.VOX_DB.prepare("SELECT slug, payload, created_at, status, scheduled_at, deleted_at FROM posts ORDER BY created_at DESC LIMIT 200").all();
-    const posts = (rows.results || []).filter(isPublicRow).map((row) => rowPayload(row)).filter(Boolean).slice(0, 50);
+    const posts = (rows.results || []).filter(isPublicRow).map((row) => sanitizeStoredPost(rowPayload(row))).filter(Boolean).slice(0, 50);
     return json({ posts, configured: true });
   }
   if (url.pathname === "/api/comments" && request.method === "GET") return handleCommentsGet(request, env, url);
   if (url.pathname === "/api/events" && request.method === "POST") {
     if (!env.VOX_DB) return json({ ok: true, configured: false });
-    let body;
-    try { body = await readJson(request, 2048); } catch (e) { return json({ ok: false, error: e.message }, 400); }
-    const type = String(body.type || "");
-    const slug = String(body.slug || "");
-    if (!["view", "play", "watch", "like"].includes(type) || !SLUG_RE.test(slug)) return json({ ok: false }, 400);
-    const value = type === "watch" ? Math.max(0, Math.min(86400, Number(body.value) || 0)) : 0;
+    const body = await readJson(request, 2048);
+    const type = typeof body.type === "string" ? body.type : "";
+    const slug = typeof body.slug === "string" ? body.slug : "";
+    if (!["view", "play", "watch", "like"].includes(type) || !SLUG_RE.test(slug)) return json({ ok: false, error: "Invalid event." }, 400);
+    let value = 0;
+    if (type === "watch") {
+      if (typeof body.value !== "number" || !Number.isFinite(body.value) || body.value < 0) {
+        return json({ ok: false, error: "Invalid event." }, 400);
+      }
+      value = Math.min(86400, body.value);
+    }
+    if (!allowRate("events", clientKey(request), 120, 60000)) return json({ ok: false, error: "Too many events. Please slow down." }, 429, { "retry-after": "60" });
     const at = new Date().toISOString();
     await env.VOX_DB.prepare("INSERT INTO events (type, slug, value, day, at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(type, slug, value, at.slice(0, 10), at).run();
     return json({ ok: true });
@@ -643,6 +1074,9 @@ async function handleApi(request, env, url) {
     if (!requested.length) return json({ error: "Nothing to update." }, 400);
     if (requested.some((key) => !allowed[key])) {
       return json({ error: "Your account does not have permission to change that setting." }, 403);
+    }
+    if (requested.some((key) => !isPlainObject(body[key]))) {
+      return json({ error: "Settings values must be JSON objects." }, 400);
     }
     const filtered = {};
     requested.forEach((key) => { filtered[key] = body[key]; });
@@ -682,11 +1116,13 @@ async function handleApi(request, env, url) {
   if (url.pathname === "/api/admins" && request.method === "POST") {
     if (user.role !== "owner") return json({ error: "Only the owner can appoint admins." }, 403);
     const body = await readJson(request, 8192);
-    const email = String(body.email || "").trim().toLowerCase();
+    const email = cleanEmail(body.email);
+    if (!email) return json({ error: "Enter a valid Google account email." }, 400);
+    if (body.role !== undefined && body.role !== "owner" && body.role !== "admin") return json({ error: "Role must be owner or admin." }, 400);
     const role = body.role === "owner" ? "owner" : "admin";
+    if (invalidPermissionList(body.permissions)) return json({ error: "Permissions must list publish, delete, moderate or curate." }, 400);
     const permissions = role === "admin" ? parseAdminPermissions(body.permissions) : ALL_PERMS.slice();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json({ error: "Enter a valid Google account email." }, 400);
-    if (email === String(env.OWNER_EMAIL || "").trim().toLowerCase()) return json({ error: "That account is already the primary owner." }, 400);
+    if (email === cleanEmail(env.OWNER_EMAIL)) return json({ error: "That account is already the primary owner." }, 400);
     const at = new Date().toISOString();
     if (role === "owner") {
       await env.VOX_DB.prepare("INSERT INTO site_owners (email, added_at, added_by, suspended) VALUES (?1, ?2, ?3, 0) ON CONFLICT(email) DO UPDATE SET suspended = 0").bind(email, at, user.email).run();
@@ -701,15 +1137,18 @@ async function handleApi(request, env, url) {
   if (url.pathname === "/api/admins" && request.method === "PATCH") {
     if (user.role !== "owner") return json({ error: "Only the owner can update admins." }, 403);
     const body = await readJson(request, 8192);
-    const email = String(body.email || "").trim().toLowerCase();
-    if (!email) return json({ error: "Choose an account to update." }, 400);
-    if (email === String(env.OWNER_EMAIL || "").trim().toLowerCase()) return json({ error: "The primary owner cannot be modified here." }, 400);
+    const email = cleanEmail(body.email);
+    if (!email) return json({ error: "Choose a valid account to update." }, 400);
+    if (email === cleanEmail(env.OWNER_EMAIL)) return json({ error: "The primary owner cannot be modified here." }, 400);
+    if (body.role !== undefined && body.role !== "owner" && body.role !== "admin") return json({ error: "Role must be owner or admin." }, 400);
+    if (body.suspended !== undefined && typeof body.suspended !== "boolean") return json({ error: "Suspended must be true or false." }, 400);
+    if (invalidPermissionList(body.permissions)) return json({ error: "Permissions must list publish, delete, moderate or curate." }, 400);
     const adminRow = await env.VOX_DB.prepare("SELECT email, added_at, added_by, permissions, suspended FROM admins WHERE email = ?1").bind(email).first();
     const ownerRow = await env.VOX_DB.prepare("SELECT email, added_at, added_by, suspended FROM site_owners WHERE email = ?1").bind(email).first();
     const existing = adminRow || ownerRow;
     if (!existing) return json({ error: "That account is not on the access list." }, 404);
     const currentRole = ownerRow ? "owner" : "admin";
-    const nextRole = body.role === "owner" ? "owner" : body.role === "admin" ? "admin" : currentRole;
+    const nextRole = body.role === undefined ? currentRole : body.role;
     const nextSuspended = body.suspended === undefined ? (Number(existing.suspended) === 1 ? 1 : 0) : (body.suspended ? 1 : 0);
     const addedAt = existing.added_at || new Date().toISOString();
     const addedBy = existing.added_by || user.email;
@@ -730,8 +1169,9 @@ async function handleApi(request, env, url) {
   if (url.pathname === "/api/admins" && request.method === "DELETE") {
     if (user.role !== "owner") return json({ error: "Only the owner can remove admins." }, 403);
     const body = await readJson(request, 8192);
-    const email = String(body.email || "").trim().toLowerCase();
-    if (email === String(env.OWNER_EMAIL || "").trim().toLowerCase()) return json({ error: "The primary owner cannot be removed here." }, 400);
+    const email = cleanEmail(body.email);
+    if (!email) return json({ error: "Enter a valid account email." }, 400);
+    if (email === cleanEmail(env.OWNER_EMAIL)) return json({ error: "The primary owner cannot be removed here." }, 400);
     await Promise.all([
       env.VOX_DB.prepare("DELETE FROM admins WHERE email = ?1").bind(email).run(),
       env.VOX_DB.prepare("DELETE FROM site_owners WHERE email = ?1").bind(email).run(),
@@ -810,10 +1250,11 @@ async function handleApi(request, env, url) {
   if (url.pathname === "/api/comments" && request.method === "POST") {
     if (user.suspended) return json({ error: "This account has been suspended." }, 403);
     const body = await readJson(request, 8192);
-    const slug = String(body.slug || "");
-    const text = String(body.text || "").replace(/\r\n/g, "\n").trim();
+    const slug = typeof body.slug === "string" ? body.slug : "";
+    const text = String(body.text == null ? "" : body.text).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
     if (!SLUG_RE.test(slug)) return json({ error: "Invalid post." }, 400);
     if (text.length < 2 || text.length > 600) return json({ error: "Comments must be 2–600 characters." }, 400);
+    if (!allowRate("comments", clientKey(request), 15, 60000)) return json({ error: "Too many comments from this connection. Please wait a minute." }, 429, { "retry-after": "60" });
     const moderation = sanitizeModeration(await readSetting(env, "moderation", DEFAULT_MODERATION), DEFAULT_MODERATION);
     const lower = text.toLowerCase();
     if (moderation.bannedWords.some((w) => w && lower.includes(w))) return json({ error: "Your comment contains a word blocked by the site owner." }, 400);
@@ -840,7 +1281,11 @@ async function handleApi(request, env, url) {
     const body = await readJson(request, 2048);
     const sets = [], vals = [];
     for (const key of ["pinned", "featured", "hidden"]) {
-      if (body[key] !== undefined) { sets.push(key + " = ?" + (vals.length + 1)); vals.push(body[key] ? 1 : 0); }
+      if (body[key] !== undefined) {
+        if (typeof body[key] !== "boolean") return json({ error: "Moderation flags must be true or false." }, 400);
+        sets.push(key + " = ?" + (vals.length + 1));
+        vals.push(body[key] ? 1 : 0);
+      }
     }
     if (!sets.length) return json({ error: "Nothing to update." }, 400);
     vals.push(commentMatch[1]);
@@ -906,12 +1351,13 @@ async function handleApi(request, env, url) {
   /* Backup restore (owner only) */
   if (url.pathname === "/api/restore" && request.method === "POST") {
     if (user.role !== "owner") return json({ error: "Only the site owner can restore a backup." }, 403);
+    if (!allowRate("restore", user.email, 10, 60000)) return json({ error: "Too many restore attempts. Please wait a minute." }, 429, { "retry-after": "60" });
     const body = await readJson(request, 2000000);
     const rawPosts = Array.isArray(body.posts) ? body.posts.slice(0, 100) : [];
     let imported = 0, skipped = 0;
     const at = new Date().toISOString();
     for (const raw of rawPosts) {
-      if (!raw || typeof raw !== "object") { skipped++; continue; }
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) { skipped++; continue; }
       let status = POST_STATUSES.has(String(raw.status || "")) ? String(raw.status) : "published";
       let scheduledAt = String(raw.scheduledAt || raw.scheduled_at || "");
       if (status === "scheduled") {
@@ -924,20 +1370,26 @@ async function handleApi(request, env, url) {
       let slug = SLUG_RE.test(String(raw.slug || "")) ? String(raw.slug) : "";
       if (!slug) slug = await uniqueSlug(env, parsed.fields.title);
       const letters = parsed.fields.title.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-      const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || ""));
+      const dateOk = isIsoDate(raw.date);
+      const cover = /^cover-[1-6]$/.test(String(raw.cover || "")) ? String(raw.cover) : "cover-1";
+      const glyph = cleanText(raw.glyph, 2).replace(/[^A-Za-z0-9!?&]/g, "") || letters.slice(0, 2) || "VX";
+      const likesNum = Number(raw.likes);
+      const likes = Number.isFinite(likesNum) && likesNum > 0 ? Math.min(1000000000, Math.floor(likesNum)) : 0;
       const post = buildPostPayload({
         slug, fields: parsed.fields,
         author: cleanText(raw.author, 60) || await ownerAuthorName(env, user),
         date: dateOk ? String(raw.date) : (parsed.status === "scheduled" ? parsed.scheduledAt.slice(0, 10) : new Date().toISOString().slice(0, 10)),
         glyph: letters.slice(0, 2) || "VX",
-        existing: { cover: raw.cover, glyph: cleanText(raw.glyph, 2), likes: Number(raw.likes) || 0 },
+        existing: { cover, glyph, likes },
       });
       await env.VOX_DB.prepare("INSERT INTO posts (slug, payload, created_at, updated_at, status, scheduled_at, deleted_at, author_email, author_name) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8) ON CONFLICT(slug) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at, status = excluded.status, scheduled_at = excluded.scheduled_at, deleted_at = NULL")
         .bind(slug, JSON.stringify(post), at, at, parsed.status, parsed.scheduledAt || null, user.email, post.author).run();
       imported++;
     }
     const restoreSettings = {};
-    for (const key of ["site", "profile", "moderation"]) if (hasKey(body, key)) restoreSettings[key] = body[key];
+    for (const key of ["site", "profile", "moderation"]) {
+      if (hasKey(body, key) && isPlainObject(body[key])) restoreSettings[key] = body[key];
+    }
     const changed = await applySettings(env, user, restoreSettings);
     await logActivity(env, user, "backup.restore", imported + " posts", "Backup restored (" + skipped + " skipped" + (changed.length ? ", settings: " + changed.join(",") : "") + ")");
     return json({ ok: true, imported, skipped, changed });
@@ -949,14 +1401,26 @@ async function handleApi(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith("/api/")) {
-      try { return secureResponse(await handleApi(request, env, url), url); }
-      catch (error) {
-        const status = error && error.message === "Request body is too large." ? 413 : 500;
-        return secureResponse(json({ error: status === 413 ? "Request body is too large." : "The server could not complete the request. Check the Worker, Google sign-in, and D1 settings." }, status), url);
+    if (isApiPath(url.pathname)) {
+      try {
+        return secureResponse(await handleApi(request, env, url), url);
+      } catch (error) {
+        if (error instanceof HttpError) {
+          return secureResponse(json({ error: error.message }, error.status, error.headers), url);
+        }
+        return secureResponse(json({ error: "The server could not complete the request." }, 500), url);
       }
     }
     try {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return secureResponse(json({ error: "Method not allowed." }, 405, { allow: "GET, HEAD" }), url);
+      }
+      if (isBlockedStaticPath(url.pathname)) {
+        return secureResponse(new Response(request.method === "HEAD" ? null : "Not found.", {
+          status: 404,
+          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+        }), url);
+      }
       const asset = await env.ASSETS.fetch(request);
       return secureResponse(await withMediaRanges(request, asset), url);
     }

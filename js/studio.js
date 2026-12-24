@@ -1066,10 +1066,16 @@
       }
       toast("Backup prepared.");
     });
+    const MAX_BACKUP_CHARS = 1900000, MAX_BACKUP_FILE = 2500000;
+    const isPlainObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
     const backupFile = $("#backup-file");
     if (backupFile) backupFile.addEventListener("change", async () => {
       const file = backupFile.files && backupFile.files[0];
       if (!file) return;
+      if (Number(file.size) > MAX_BACKUP_FILE) {
+        setHint(backupHint, "That backup file is too large to restore (2 MB limit).", "error");
+        return;
+      }
       try {
         const text = typeof file.text === "function"
           ? await file.text()
@@ -1079,6 +1085,7 @@
               reader.onerror = () => reject(new Error("Could not read that file."));
               reader.readAsText(file);
             });
+        if (text.length > MAX_BACKUP_CHARS) { setHint(backupHint, "That backup file is too large to restore (2 MB limit).", "error"); return; }
         if (backupJson) backupJson.value = text;
         setHint(backupHint, "Backup file loaded. Choose Restore backup to apply it.", "ok");
       } catch (error) { setHint(backupHint, (error && error.message) || "Could not read that file.", "error"); }
@@ -1088,13 +1095,24 @@
       if (!isSiteOwner()) { setHint(backupHint, "Only the site owner can restore a backup.", "error"); return; }
       const raw = backupJson ? backupJson.value.trim() : "";
       if (!raw) { setHint(backupHint, "Paste a backup or choose a JSON file first.", "error"); return; }
+      if (raw.length > MAX_BACKUP_CHARS) { setHint(backupHint, "That backup is too large to restore (2 MB limit).", "error"); return; }
       let payload;
       try { payload = JSON.parse(raw); } catch (e) { setHint(backupHint, "That backup is not valid JSON.", "error"); return; }
-      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      if (!isPlainObj(payload)) {
         setHint(backupHint, "That file is not a VOX backup.", "error");
         return;
       }
-      if (!Array.isArray(payload.posts) && !payload.site && !payload.profile && !payload.moderation) {
+      if (payload.posts !== undefined && !Array.isArray(payload.posts)) {
+        setHint(backupHint, "That backup’s posts list is invalid.", "error");
+        return;
+      }
+      for (const key of ["site", "profile", "moderation"]) {
+        if (payload[key] !== undefined && !isPlainObj(payload[key])) {
+          setHint(backupHint, "That backup’s " + key + " settings are invalid.", "error");
+          return;
+        }
+      }
+      if (!Array.isArray(payload.posts) && !isPlainObj(payload.site) && !isPlainObj(payload.profile) && !isPlainObj(payload.moderation)) {
         setHint(backupHint, "That file does not contain any posts or settings.", "error");
         return;
       }
