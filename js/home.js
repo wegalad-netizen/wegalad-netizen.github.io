@@ -293,7 +293,7 @@
         <div class="row-head">
           <h2 class="row-title">
             ${esc(r.title)}
-            <a class="row-more" href="#browse" data-row-cat="${esc(r.target)}" aria-label="Browse ${esc(r.title)} in all demos">
+            <a class="row-more" href="#browse" data-row-cat="${esc(r.target)}" aria-label="Browse ${esc(r.title)} in all videos">
               <span class="row-more-text">Explore all</span>
               ${ICON.arrowRight}
             </a>

@@ -46,13 +46,13 @@
       </button>
       <ul class="nav-links" id="nav-links">
         <li><a href="index.html" data-nav="home">Home</a></li>
-        <li><a href="index.html#demos" data-nav="demos">Demos</a></li>
+        <li><a href="index.html#videos" data-nav="videos">Videos</a></li>
         <li><a href="series.html" data-nav="series">Series</a></li>
         <li><a href="hire.html" data-nav="hire">Hire VOX</a></li>
         <li><a href="about.html" data-nav="about">About</a></li>
         <li><a href="studio.html?login=1" data-nav="studio" class="active">Owner studio</a></li>
         <li class="nav-spacer" aria-hidden="true"></li>
-        <li><a class="nav-icon" href="index.html#browse" data-nav-search aria-label="Search demos" title="Search demos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a></li>
+        <li><a class="nav-icon" href="index.html#browse" data-nav-search aria-label="Search videos" title="Search videos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a></li>
         <li><a href="hire.html#brief" class="nav-cta">Post a project</a></li>
       </ul>
     </div>
@@ -74,11 +74,11 @@
               </svg>
             </span>
             <div>
-              <p class="gate-eyebrow">VOX · Restricted access</p>
+              <p class="gate-eyebrow" id="gate-eyebrow">VOX · Restricted access</p>
               <h1 id="gate-title">Owner studio</h1>
             </div>
           </div>
-          <p class="studio-lead">Sign in with the Google account appointed to this studio. Owners manage publishing, site controls, moderation and access. Admins see only the tools their permissions allow.</p>
+          <p class="studio-lead" id="gate-lead">Sign in with the Google account appointed to this studio. Owners manage publishing, site controls, moderation and access. Admins see only the tools their permissions allow.</p>
           <div class="google-slot" id="owner-google-slot"></div>
           <p class="form-hint" id="owner-google-hint" aria-live="polite" hidden></p>
           <div class="gate-foot">
@@ -108,6 +108,7 @@
         <nav class="studio-tabs" aria-label="Studio sections" role="tablist">
           <button class="studio-tab active" type="button" role="tab" aria-selected="true" data-studio-tab="overview">Overview</button>
           <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="posts">Posts</button>
+          <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="media" data-requires="media" hidden>Media</button>
           <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="curation" data-requires="curate" hidden>Curation</button>
           <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="site" data-requires="curate" hidden>Site</button>
           <button class="studio-tab" type="button" role="tab" aria-selected="false" data-studio-tab="comments" data-requires="moderate" hidden>Comments</button>
@@ -218,8 +219,8 @@
                 </div>
                 <div class="field field-full">
                   <label for="post-video">Video link <span class="optional">optional</span></label>
-                  <input id="post-video" name="video" type="url" maxlength="500" placeholder="YouTube link or direct MP4 link">
-                  <small class="field-hint">Paste a YouTube watch, Shorts, or youtu.be link, or a direct HTTPS MP4 link.</small>
+                  <input id="post-video" name="video" type="text" maxlength="500" placeholder="YouTube link, HTTPS MP4 link or /media/…">
+                  <small class="field-hint">Paste a YouTube watch, Shorts, or youtu.be link, a direct HTTPS MP4 link, or pick a video from the Media tab.</small>
                 </div>
                 <div class="field">
                   <label for="post-poster">Poster image URL <span class="optional">optional</span></label>
@@ -249,6 +250,59 @@
               </div>
               <p class="saved-empty" id="studio-posts-empty">No posts in the studio yet.</p>
               <ul class="studio-post-list" id="studio-posts"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== MEDIA LIBRARY ===== -->
+        <section class="studio-section" data-studio-section="media" role="tabpanel" hidden>
+          <div class="studio-columns media-columns">
+            <div class="studio-card media-upload-card" id="media-upload-card">
+              <div class="card-head">
+                <div>
+                  <p class="kicker">Self-hosted video</p>
+                  <h2>Upload a video</h2>
+                </div>
+              </div>
+              <p class="card-note">Upload an MP4, M4V, WebM or MOV file up to 2 GB straight from this phone, tablet or computer. The file is saved on the VOX media server and streams from the site.</p>
+              <div class="media-drop" id="media-drop">
+                <label class="btn btn-primary file-btn" for="media-file">Choose video<input type="file" id="media-file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.m4v,.webm,.mov" hidden></label>
+                <span class="media-file-name" id="media-file-name">No video chosen yet</span>
+              </div>
+              <p class="field-hint" id="media-probe-hint" aria-live="polite"></p>
+              <div class="form-grid">
+                <div class="field field-full">
+                  <label for="media-title">Video title</label>
+                  <input id="media-title" type="text" maxlength="120" placeholder="e.g. Studio session — voice-over take">
+                </div>
+                <div class="field field-full">
+                  <label for="media-poster-file">Poster image <span class="optional">optional</span></label>
+                  <input id="media-poster-file" type="file" accept="image/jpeg,image/png,image/webp">
+                  <small class="field-hint">JPEG, PNG or WebP up to 4 MB. Leave empty and a frame from the video is used as the poster.</small>
+                </div>
+              </div>
+              <div class="media-progress" id="media-progress-wrap" hidden>
+                <div class="media-progress-bar"><span id="media-progress-bar"></span></div>
+                <p class="form-hint" id="media-progress-label" aria-live="polite"></p>
+              </div>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="button" id="media-upload-btn" disabled>Upload to library</button>
+                <button class="btn btn-ghost" type="button" id="media-cancel-btn" hidden>Cancel upload</button>
+                <span class="form-hint" id="media-upload-hint" aria-live="polite"></span>
+              </div>
+            </div>
+
+            <div class="studio-card media-library-card">
+              <div class="card-head">
+                <div>
+                  <p class="kicker">Saved on the media server</p>
+                  <h2>Media library</h2>
+                </div>
+                <button class="btn btn-ghost btn-sm" type="button" id="media-refresh">Refresh</button>
+              </div>
+              <p class="saved-empty" id="media-empty">No videos uploaded yet.</p>
+              <p class="field-hint" id="media-library-hint" aria-live="polite"></p>
+              <ul class="media-list" id="media-library"></ul>
             </div>
           </div>
         </section>
@@ -320,7 +374,7 @@
               </div>
               <div class="field">
                 <label for="banner-link-url">Link URL <span class="optional">optional</span></label>
-                <input id="banner-link-url" maxlength="300" placeholder="index.html#demos">
+                <input id="banner-link-url" maxlength="300" placeholder="index.html#videos">
               </div>
             </div>
             <div class="form-actions">
@@ -488,7 +542,7 @@
         <div class="footer-col">
           <h3>Explore</h3>
           <ul>
-            <li><a href="index.html#demos">Demos &amp; notes</a></li>
+            <li><a href="index.html#videos">Videos &amp; notes</a></li>
             <li><a href="series.html">Series &amp; episodes</a></li>
             <li><a href="index.html#services">What we voice</a></li>
             <li><a href="index.html#community">Community wall</a></li>

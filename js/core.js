@@ -457,6 +457,7 @@
   function safeMediaUrl(raw) {
     const s = String(raw == null ? "" : raw).trim();
     if (!s || s.length > 500 || /[\u0000-\u001f\u007f]/.test(s) || s.includes("\\")) return "";
+    if (/^\/media\/[a-f0-9]{12,32}(?:\/poster)?$/.test(s)) return s;
     if (/^https:\/\/[^\s"'<>\\]+$/i.test(s)) return s;
     if (!s.includes("..") && !s.includes("//") && /^[A-Za-z0-9_][A-Za-z0-9._\/-]*$/.test(s)) return s;
     return "";
@@ -776,6 +777,49 @@
   async function listStudioPosts() {
     const data = await apiRequest("/api/posts?studio=1");
     return Array.isArray(data.posts) ? data.posts : [];
+  }
+
+  /* ---------------- self-hosted media library ---------------- */
+  async function listMedia() {
+    const data = await apiRequest("/api/media");
+    return Array.isArray(data.items) ? data.items : [];
+  }
+  async function initMediaUpload(input) {
+    return apiRequest("/api/media/upload/init", { method: "POST", body: JSON.stringify(input || {}) });
+  }
+  async function uploadMediaChunk(uploadId, index, chunk, signal) {
+    const id = String(uploadId || "");
+    const i = Number(index);
+    if (!/^[a-f0-9]{12,32}$/.test(id) || !Number.isInteger(i) || i < 0) throw new Error("Upload session is invalid.");
+    const options = {
+      method: "PUT",
+      headers: { "content-type": "application/octet-stream" },
+      body: chunk,
+    };
+    if (signal) options.signal = signal;
+    return apiRequest("/api/media/upload/" + id + "/chunk?i=" + i, options);
+  }
+  async function completeMediaUpload(uploadId, input) {
+    const id = String(uploadId || "");
+    if (!/^[a-f0-9]{12,32}$/.test(id)) throw new Error("Upload session is invalid.");
+    const data = await apiRequest("/api/media/upload/" + id + "/complete", { method: "POST", body: JSON.stringify(input || {}) });
+    return data.item || null;
+  }
+  async function uploadMediaPoster(mediaId, blob) {
+    const id = String(mediaId || "");
+    if (!/^[a-f0-9]{12,32}$/.test(id)) throw new Error("Video id is invalid.");
+    const type = (blob && blob.type) || "image/jpeg";
+    const data = await apiRequest("/api/media/" + id + "/poster", {
+      method: "POST",
+      headers: { "content-type": type },
+      body: blob,
+    });
+    return data.item || null;
+  }
+  async function deleteMedia(mediaId) {
+    const id = String(mediaId || "");
+    if (!/^[a-f0-9]{12,32}$/.test(id)) throw new Error("Video id is invalid.");
+    await apiRequest("/api/media/" + id, { method: "DELETE" });
   }
 
   /* ---------------- access management / moderation / analytics ---------------- */
@@ -1640,7 +1684,7 @@
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
 
-    const pageMap = { home: "home", post: "demos", series: "series", hire: "hire", about: "about", studio: "studio" };
+    const pageMap = { home: "home", post: "videos", series: "series", hire: "hire", about: "about", studio: "studio" };
     const active = pageMap[page];
     $$(".nav-links a[data-nav]").forEach((a) => { if (a.dataset.nav === active) { a.classList.add("active"); a.setAttribute("aria-current", "page"); } });
 
@@ -1833,6 +1877,7 @@
     getAnalytics, listActivity, listAllComments, moderateComment, deleteComment, restoreBackup,
     loadSiteSettings, loadFullSettings, saveSettings, getSiteSettings, isOwnersPick,
     hasPermission, canModerate, canCurate, isSiteSuspended, googleCredentialAvailable,
+    listMedia, initMediaUpload, uploadMediaChunk, completeMediaUpload, uploadMediaPoster, deleteMedia,
     trackEvent, fetchComments, fetchCommentCounts, fetchCommunityWall, submitComment,
     seriesName, seriesPosts, allSeries, isEpisode, feedPosts, seriesBySlug, seriesForPost,
     seriesCatalog: () => SERIES_CATALOG, seriesHubURL, seriesWatchInfo, seriesTileHTML,

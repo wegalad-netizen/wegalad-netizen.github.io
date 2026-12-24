@@ -171,7 +171,7 @@
       if (typeof MediaMetadata !== "undefined") {
         const artwork = post.poster ? [{ src: new URL(post.poster, location.href).href, sizes: "1280x720", type: "image/jpeg" }] : [];
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: post.title, artist: "VOX", album: post.category || "Video demo", artwork,
+          title: post.title, artist: "VOX", album: post.category || "VOX video", artwork,
         });
       }
       navigator.mediaSession.setActionHandler("play", () => {
@@ -330,7 +330,7 @@
       const icon = btn.querySelector(".play-icon");
       if (icon) icon.innerHTML = playing ? ICON.pause : ICON.play;
       const lbl = btn.querySelector(".bb-play-label");
-      if (lbl) lbl.textContent = playing ? "Pause" : (btn.dataset.playLabel || "Play demo");
+      if (lbl) lbl.textContent = playing ? "Pause" : (btn.dataset.playLabel || "Play video");
     });
     $$(".card").forEach((card) => {
       const b = card.querySelector(".card-play");

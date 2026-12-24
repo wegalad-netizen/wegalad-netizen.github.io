@@ -205,7 +205,7 @@
             <p>Your ${esc(data.type.toLowerCase())} project is saved below on this device. To send it to VOX for real, tap the email button — your mail app opens with everything pre-filled.</p>
             <div class="success-actions">
               <a class="btn btn-primary btn-sm" href="${esc(mailtoFor(data))}">${ICON.mail}<span>Send brief by email</span></a>
-              <a class="btn btn-ghost btn-sm" href="index.html#demos">${ICON.headphone}<span>Browse demos first</span></a>
+              <a class="btn btn-ghost btn-sm" href="index.html#videos">${ICON.headphone}<span>Browse videos first</span></a>
             </div>
           </div>`;
         successEl.scrollIntoView({ behavior: A.reduceMotion ? "auto" : "smooth", block: "center" });

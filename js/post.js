@@ -207,7 +207,7 @@
     const metaType = isEpisode(post)
       ? `Sinhala Dubbed · ${esc(episodeLabel)} · ${fmtTime(post.duration)}`
       : isVideoPost
-        ? (((post.credit && post.credit.label) ? esc(post.credit.label) + " · " : isYouTube(post) ? "Official trailer · " : "Video demo · ")) + fmtTime(post.duration)
+        ? (((post.credit && post.credit.label) ? esc(post.credit.label) + " · " : isYouTube(post) ? "Official trailer · " : "Video clip · ")) + fmtTime(post.duration)
         : readMins(post) + " min read";
     const authorLabel = post.custom ? (post.author || ownerName) : "VOX";
     const authorInitials = initials(authorLabel);

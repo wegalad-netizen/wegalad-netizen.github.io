@@ -7,6 +7,32 @@ const ADMIN_PERMS = new Set(ALL_PERMS);
 const DEFAULT_ADMIN_PERMS = ["publish", "delete"];
 const POST_STATUSES = new Set(["published", "draft", "scheduled"]);
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,80}$/;
+/* Android Trusted Web Activity verification for the two VOX Studio apps.
+   Package names and signing certificate fingerprints are filled in after the APKs are signed. */
+const ASSETLINKS = [
+  {
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: {
+      namespace: "android_app",
+      package_name: "dev.vox.owner",
+      sha256_cert_fingerprints: ["22:2E:5C:BF:AB:52:DF:6F:FB:BF:91:F3:E5:BC:6F:C2:A7:BE:E7:BE:82:78:0F:4A:9E:A0:58:46:FB:9A:39:4A"],
+    },
+  },
+  {
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: {
+      namespace: "android_app",
+      package_name: "dev.vox.admin",
+      sha256_cert_fingerprints: ["7B:97:93:62:43:5F:75:9B:2A:A6:8E:1A:C1:B6:BD:A2:28:61:E3:8E:F9:F8:87:6E:23:56:7C:DD:44:26:13:91"],
+    },
+  },
+];
+const MEDIA_ID_RE = /^[a-f0-9]{12,32}$/;
+const MEDIA_PATH_RE = /^\/media\/([a-f0-9]{12,32})(\/poster)?$/;
+const MEDIA_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+const MEDIA_MAX_POSTER_BYTES = 4 * 1024 * 1024;
+const MEDIA_MAX_CHUNK_BYTES = 8 * 1024 * 1024;
+const MEDIA_POSTER_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const DEFAULT_SITE = {
   heroTitle: "",
   heroSubtitle: "",
@@ -389,6 +415,7 @@ function safeLinkUrl(raw) {
 function safeMedia(value) {
   const url = String(value == null ? "" : value).trim();
   if (!url || url.length > 500 || /[\u0000-\u001f\u007f]/.test(url) || url.includes("\\")) return "";
+  if (/^\/media\/[a-f0-9]{12,32}(?:\/poster)?$/.test(url)) return url;
   if (/^https:\/\/[^\s"'<>\\]+$/i.test(url)) return url;
   return !url.includes("..") && !url.includes("//") && /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(url) ? url : "";
 }
@@ -970,6 +997,87 @@ async function handleCommentsGet(request, env, url) {
   return json({ error: "Specify a valid slug, counts, wall or all." }, 400);
 }
 
+/* ---------------- self-hosted media server (Termux / PC mini server) ---------------- */
+function mediaConfig(env) {
+  const raw = String((env && env.MEDIA_ORIGIN) || "").trim();
+  const key = String((env && env.MEDIA_KEY) || "");
+  if (!raw || key.length < 16) return null;
+  let parsed;
+  try { parsed = new URL(raw); } catch { return null; }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+  if (parsed.pathname && parsed.pathname !== "/") return null;
+  const local = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+  if (parsed.protocol !== "https:" && !(local && parsed.protocol === "http:")) return null;
+  return { origin: parsed.origin, key };
+}
+function mediaOfflineError() {
+  return new HttpError(503, "The media server is not connected yet. Set MEDIA_ORIGIN and MEDIA_KEY on the Worker and start the mini server.");
+}
+async function mediaFetch(env, path, options = {}) {
+  const cfg = mediaConfig(env);
+  if (!cfg) throw mediaOfflineError();
+  const headers = { ...(options.headers || {}), "x-media-key": cfg.key };
+  const init = { method: options.method || "GET", headers };
+  if (options.body !== undefined && options.body !== null) {
+    init.body = options.body;
+    if (typeof ReadableStream !== "undefined" && options.body instanceof ReadableStream) init.duplex = "half";
+  }
+  let response;
+  try {
+    response = await fetch(cfg.origin + path, init);
+  } catch (e) {
+    throw new HttpError(502, "The media server is offline or unreachable. Start the mini server and its secure tunnel, then try again.");
+  }
+  return response;
+}
+async function callMediaJson(env, path, options = {}) {
+  const response = await mediaFetch(env, path, options);
+  const text = await response.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { data = null; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    const status = response.ok ? 502 : (response.status >= 400 && response.status < 600 ? response.status : 502);
+    return { response: json({ error: response.ok ? "The media server returned an invalid response." : "The media server rejected that request." }, status), data: null };
+  }
+  const status = response.ok ? 200 : (response.status >= 400 && response.status < 600 ? response.status : 502);
+  return { response: json(data, status), data };
+}
+function formatBytesLabel(value) {
+  const n = Number(value) || 0;
+  if (n >= 1024 * 1024 * 1024) return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+  if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+  if (n >= 1024) return Math.round(n / 1024) + " KB";
+  return n + " bytes";
+}
+function mediaPermissionMessage(user, action) {
+  if (user && user.role === "admin") return "Your admin account does not have permission to " + action + " media.";
+  return "Admin access is required to " + action + " media.";
+}
+/* Public playback proxy: GET/HEAD /media/<id> and /media/<id>/poster.
+   Forwards Range headers and 206/416 responses so browsers, iOS Safari and mobile players can seek. */
+async function handleMediaStream(request, env, url) {
+  const match = url.pathname.match(MEDIA_PATH_RE);
+  if (!match) return json({ error: "Not found." }, 404);
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ error: "Method not allowed." }, 405, { allow: "GET, HEAD" });
+  }
+  const headers = {};
+  const range = request.headers.get("range");
+  if (range) headers.range = range;
+  const ifNoneMatch = request.headers.get("if-none-match");
+  if (ifNoneMatch) headers["if-none-match"] = ifNoneMatch;
+  const response = await mediaFetch(env, "/media/" + match[1] + (match[2] || ""), { method: request.method, headers });
+  const out = new Headers();
+  for (const name of ["content-type", "content-length", "content-range", "accept-ranges", "etag", "cache-control", "content-disposition", "last-modified"]) {
+    const value = response.headers.get(name);
+    if (value !== null) out.set(name, value);
+  }
+  if (!out.has("accept-ranges")) out.set("accept-ranges", "bytes");
+  if (!out.has("x-content-type-options")) out.set("x-content-type-options", "nosniff");
+  const noBody = request.method === "HEAD" || response.status === 304 || response.status === 204 || response.status === 416;
+  return new Response(noBody ? null : response.body, { status: response.status, statusText: response.statusText, headers: out });
+}
+
 /* ---------------- main API router ---------------- */
 function apiRoute(pathname) {
   if (pathname === "/api/settings") return { allow: ["GET", "PUT"] };
@@ -984,6 +1092,12 @@ function apiRoute(pathname) {
   if (pathname === "/api/analytics") return { allow: ["GET"] };
   if (pathname === "/api/activity") return { allow: ["GET"] };
   if (pathname === "/api/restore") return { allow: ["POST"] };
+  if (pathname === "/api/media") return { allow: ["GET"] };
+  if (pathname === "/api/media/upload/init") return { allow: ["POST"] };
+  if (/^\/api\/media\/upload\/[a-f0-9]{12,32}\/chunk$/.test(pathname)) return { allow: ["PUT"] };
+  if (/^\/api\/media\/upload\/[a-f0-9]{12,32}\/complete$/.test(pathname)) return { allow: ["POST"] };
+  if (/^\/api\/media\/[a-f0-9]{12,32}\/poster$/.test(pathname)) return { allow: ["POST"] };
+  if (/^\/api\/media\/[a-f0-9]{12,32}$/.test(pathname)) return { allow: ["DELETE"] };
   return null;
 }
 async function handleApi(request, env, url) {
@@ -1053,6 +1167,90 @@ async function handleApi(request, env, url) {
     });
   }
   if (!user) return json({ error: "Sign in with Google first." }, 401);
+
+  /* ---------------- self-hosted media library ---------------- */
+  if (url.pathname === "/api/media" && request.method === "GET") {
+    if (!isOwnerRole(user) && !isAdminRole(user)) return json({ error: "Studio access is required." }, 403);
+    const { response, data } = await callMediaJson(env, "/library");
+    if (!response.ok) return response;
+    return json({
+      items: Array.isArray(data.items) ? data.items : [],
+      configured: true,
+      limits: { maxBytes: MEDIA_MAX_BYTES, maxPosterBytes: MEDIA_MAX_POSTER_BYTES },
+    });
+  }
+  if (url.pathname === "/api/media/upload/init" && request.method === "POST") {
+    if (!canPublish(user)) return json({ error: mediaPermissionMessage(user, "upload") }, 403);
+    const body = await readJson(request, 16 * 1024);
+    const filename = cleanText(body.filename, 180);
+    const title = cleanText(body.title, 120);
+    const size = Number(body.size);
+    if (!filename) return json({ error: "Choose a video file first." }, 400);
+    if (!Number.isFinite(size) || size <= 0) return json({ error: "Video file size is missing." }, 400);
+    if (size > MEDIA_MAX_BYTES) return json({ error: "Videos can be up to 2 GB." }, 413);
+    const { response } = await callMediaJson(env, "/upload/init", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ filename, title, size }),
+    });
+    return response;
+  }
+  const mediaChunkMatch = url.pathname.match(/^\/api\/media\/upload\/([a-f0-9]{12,32})\/chunk$/);
+  if (mediaChunkMatch && request.method === "PUT") {
+    if (!canPublish(user)) return json({ error: mediaPermissionMessage(user, "upload") }, 403);
+    const index = Number(url.searchParams.get("i"));
+    if (!Number.isInteger(index) || index < 0) return json({ error: "Chunk index is invalid." }, 400);
+    const declared = Number(request.headers.get("content-length") || 0);
+    if (Number.isFinite(declared) && declared > MEDIA_MAX_CHUNK_BYTES) return json({ error: "Chunk is too large." }, 413);
+    if (!request.body) return json({ error: "Chunk was empty." }, 400);
+    const { response } = await callMediaJson(env, "/upload/" + mediaChunkMatch[1] + "/chunk?i=" + index, {
+      method: "PUT",
+      headers: { "content-type": "application/octet-stream" },
+      body: request.body,
+    });
+    return response;
+  }
+  const mediaDoneMatch = url.pathname.match(/^\/api\/media\/upload\/([a-f0-9]{12,32})\/complete$/);
+  if (mediaDoneMatch && request.method === "POST") {
+    if (!canPublish(user)) return json({ error: mediaPermissionMessage(user, "upload") }, 403);
+    const body = await readJson(request, 16 * 1024);
+    const title = cleanText(body.title, 120);
+    const duration = Math.max(0, Math.min(86400, Number(body.duration) || 0));
+    const { response, data } = await callMediaJson(env, "/upload/" + mediaDoneMatch[1] + "/complete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title, duration }),
+    });
+    if (response.ok && data && data.item) {
+      await logActivity(env, user, "media.upload", String(data.item.id || mediaDoneMatch[1]), cleanText(data.item.title || "Untitled video", 120) + " · " + formatBytesLabel(data.item.size));
+    }
+    return response;
+  }
+  const mediaPosterMatch = url.pathname.match(/^\/api\/media\/([a-f0-9]{12,32})\/poster$/);
+  if (mediaPosterMatch && request.method === "POST") {
+    if (!canPublish(user)) return json({ error: mediaPermissionMessage(user, "update") }, 403);
+    const type = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!MEDIA_POSTER_TYPES.has(type)) return json({ error: "Poster must be JPEG, PNG or WebP." }, 415);
+    const declared = Number(request.headers.get("content-length") || 0);
+    if (Number.isFinite(declared) && declared > MEDIA_MAX_POSTER_BYTES) return json({ error: "Poster image is too large (4 MB max)." }, 413);
+    let buffer;
+    try { buffer = await request.arrayBuffer(); } catch (e) { return json({ error: "Could not read the poster image." }, 400); }
+    if (!buffer || !buffer.byteLength) return json({ error: "Poster image is empty." }, 400);
+    if (buffer.byteLength > MEDIA_MAX_POSTER_BYTES) return json({ error: "Poster image is too large (4 MB max)." }, 413);
+    const { response } = await callMediaJson(env, "/media/" + mediaPosterMatch[1] + "/poster", {
+      method: "POST",
+      headers: { "content-type": type },
+      body: buffer,
+    });
+    return response;
+  }
+  const mediaDeleteMatch = url.pathname.match(/^\/api\/media\/([a-f0-9]{12,32})$/);
+  if (mediaDeleteMatch && request.method === "DELETE") {
+    if (!canDelete(user)) return json({ error: mediaPermissionMessage(user, "delete") }, 403);
+    const { response } = await callMediaJson(env, "/media/" + mediaDeleteMatch[1], { method: "DELETE" });
+    if (response.ok) await logActivity(env, user, "media.delete", mediaDeleteMatch[1], "Deleted from media library");
+    return response;
+  }
 
   /* Studio post list (all statuses incl. drafts, scheduled and trash) */
   if (url.pathname === "/api/posts" && request.method === "GET" && url.searchParams.get("studio") === "1") {
@@ -1401,6 +1599,17 @@ async function handleApi(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    /* Digital Asset Links for the VOX Owner / VOX Admin Trusted Web Activity apps */
+    if (url.pathname === "/.well-known/assetlinks.json") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return secureResponse(json({ error: "Method not allowed." }, 405, { allow: "GET, HEAD" }), url);
+      }
+      const body = JSON.stringify(ASSETLINKS);
+      return secureResponse(new Response(request.method === "HEAD" ? null : body, {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300" },
+      }), url);
+    }
     if (isApiPath(url.pathname)) {
       try {
         return secureResponse(await handleApi(request, env, url), url);
@@ -1409,6 +1618,15 @@ export default {
           return secureResponse(json({ error: error.message }, error.status, error.headers), url);
         }
         return secureResponse(json({ error: "The server could not complete the request." }, 500), url);
+      }
+    }
+    /* Uploaded videos + posters streamed from the self-hosted media server */
+    if (url.pathname.startsWith("/media/")) {
+      try {
+        return secureResponse(await handleMediaStream(request, env, url), url);
+      } catch (error) {
+        if (error instanceof HttpError) return secureResponse(json({ error: error.message }, error.status), url);
+        return secureResponse(json({ error: "The media server is unavailable." }, 502), url);
       }
     }
     try {

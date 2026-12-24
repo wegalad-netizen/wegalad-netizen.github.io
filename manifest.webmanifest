@@ -1,7 +1,7 @@
 {
   "name": "VOX — Voice-Over Team",
   "short_name": "VOX",
-  "description": "Video demos, K-Drama trailer studies, booth notes and hiring for VOX, a voice-over team.",
+  "description": "Voice-over videos, K-Drama trailer studies, booth notes and hiring for VOX, a voice-over team.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

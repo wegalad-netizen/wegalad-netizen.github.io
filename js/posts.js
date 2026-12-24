@@ -10,8 +10,8 @@
    series / epLabel / epOrder (TV series grouping + episode list ordering; K-Drama posts),
    comments (seed comments: name, text, date ISO).
 
-   Video demos are real footage, not AI-generated:
-   • Five demos use free-license stock clips from Mixkit, stored locally in video/.
+   The videos are real footage, not AI-generated:
+   • Five clips use free-license stock footage from Mixkit, stored locally in video/.
    • Ten K-Drama posts embed YouTube videos — official trailers (Netflix,
      Netflix K-Content, CJ ENM Global) and Sinhala dubbed episodes/clips
      from Sri Lankan channels — with locally stored poster thumbnails.
@@ -352,7 +352,7 @@ window.POSTS = [
       </div>
 
       <h2>Stretching the range</h2>
-      <p>This sidekick sits in a bright young-adult pocket, but the same session also covered a low, gravelly boat captain and a velvety radio host for the same demo reel. Range is less about doing “funny voices” and more about changing where the sound lives in your body.</p>
+      <p>This sidekick sits in a bright young-adult pocket, but the same session also covered a low, gravelly boat captain and a velvety radio host for the same audition reel. Range is less about doing “funny voices” and more about changing where the sound lives in your body.</p>
     `,
   },
   {
@@ -550,7 +550,7 @@ window.POSTS = [
       <p>We keep a short note in the content file for every recurring character: placement, pace, pitch centre, a physical anchor, and one line of backstory. It takes thirty seconds to write and saves hours when a client comes back months later for pickups.</p>
 
       <div class="callout">
-        <p><strong>Next up on the blog:</strong> our five-minute morning warm-up, and how we protect our voices during long recording weeks. Got a question you want answered? Leave it in the comments below — or on any demo post.</p>
+        <p><strong>Next up on the blog:</strong> our five-minute morning warm-up, and how we protect our voices during long recording weeks. Got a question you want answered? Leave it in the comments below — or on any video post.</p>
       </div>
 
       <h2>Step 5: Record, listen, adjust</h2>
