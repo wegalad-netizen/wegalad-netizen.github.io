@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="css/pages.css">
   <link rel="stylesheet" href="css/plex-base.css">
   <link rel="stylesheet" href="css/plex-video.css">
+  <link rel="stylesheet" href="css/series.css">
   <link rel="stylesheet" href="css/motion.css">
 </head>
 <body data-page="post">
@@ -49,6 +50,7 @@
       <ul class="nav-links" id="nav-links">
         <li><a href="index.html" data-nav="home">Home</a></li>
         <li><a href="index.html#demos" data-nav="demos">Demos</a></li>
+        <li><a href="series.html" data-nav="series">Series</a></li>
         <li><a href="hire.html" data-nav="hire">Hire VOX</a></li>
         <li><a href="about.html" data-nav="about">About</a></li>
         <li><a href="studio.html?login=1" data-nav="studio">Owner studio</a></li>
@@ -88,6 +90,9 @@
             <h2 id="series-episodes-title">Episodes</h2>
             <p id="series-episodes-count"></p>
           </div>
+          <a class="btn btn-ghost btn-sm" id="series-hub-link" href="series.html" hidden>All episodes
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
         </div>
         <div class="ep-list" id="series-episodes-list"></div>
       </div>
@@ -157,6 +162,7 @@
           <h3>Explore</h3>
           <ul>
             <li><a href="index.html#demos">Demos &amp; notes</a></li>
+            <li><a href="series.html">Series &amp; episodes</a></li>
             <li><a href="index.html#services">What we voice</a></li>
             <li><a href="index.html#community">Community wall</a></li>
             <li><a href="about.html">About VOX</a></li>
@@ -182,6 +188,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/posts.js"></script>
+  <script src="js/series-data.js"></script>
   <script src="js/core.js"></script>
   <script src="js/video.js"></script>
   <script src="js/post.js"></script>

@@ -8,7 +8,7 @@
   } = A;
 
   const BB_DUR = 7000;
-  const state = { cat: "All", q: "", sort: "new", type: "all", letter: "all" };
+  const state = { cat: "All", q: "", sort: "new", type: "all", letter: "all", seriesKind: "all", seriesQ: "" };
   let setCategory = function () {};
   let focusSearch = function () {};
 
@@ -243,9 +243,10 @@
   }
 
   /* ---------------- horizontal rows ---------------- */
-  function initRows(posts) {
+  function initRows(posts, allPostsList) {
     const rowsEl = $("#rows");
     if (!rowsEl) return;
+    const allPosts = Array.isArray(allPostsList) ? allPostsList : posts;
     const videoPosts = posts.filter(hasVideo);
     const trending = posts.slice().sort((a, b) => (A.likeCount(b) - A.likeCount(a)) || String(b.date).localeCompare(String(a.date)));
     const byComments = posts.slice().sort((a, b) => (A.commentCount(b) - A.commentCount(a)) || String(b.date).localeCompare(String(a.date)));
@@ -260,12 +261,13 @@
     ].filter((r) => r.items.length);
 
     const hist = A.watchHistory ? A.watchHistory() : {};
+    // Episodes are excluded from browse/home rows, but Continue watching and My List resolve them.
     const continueItems = Object.entries(hist)
-      .map(([slug, v]) => ({ p: posts.find((x) => x.slug === slug), r: Number(v && v.r) || 0, t: Number(v && v.t) || 0 }))
+      .map(([slug, v]) => ({ p: allPosts.find((x) => x.slug === slug), r: Number(v && v.r) || 0, t: Number(v && v.t) || 0 }))
       .filter((x) => x.p && x.r > 0.01 && x.r < 0.98)
       .sort((a, b) => b.t - a.t)
       .slice(0, 10);
-    const myItems = (A.myList ? A.myList() : []).map((s) => posts.find((p) => p.slug === s)).filter(Boolean);
+    const myItems = (A.myList ? A.myList() : []).map((s) => allPosts.find((p) => p.slug === s)).filter(Boolean);
     const curatedOrder = (A.getSiteSettings().site || {}).top10 || [];
     const curatedTop = curatedOrder.map((slug) => posts.find((p) => p.slug === slug)).filter(Boolean);
     const top10 = curatedTop.concat(trending.filter((p) => !curatedTop.some((c) => c.slug === p.slug))).slice(0, 10);
@@ -556,33 +558,73 @@
   }
 
   /* ---------------- boot ---------------- */
-  /* ---------------- TV series index (episode finder) ---------------- */
-  function renderSeries() {
-    const grid = $("#series-grid"), pill = $("#series-count");
+  /* ---------------- TV series index (series + trailer collections) ---------------- */
+  function initSeriesIndex() {
+    const grid = $("#series-grid"), pill = $("#series-count"), chips = $("#series-filter-chips");
+    const searchEl = $("#series-search"), emptyEl = $("#series-empty");
     if (!grid || !A.allSeries) return;
-    const seriesList = A.allSeries();
-    if (pill) pill.textContent = seriesList.length + (seriesList.length === 1 ? " series" : " series");
-    grid.innerHTML = seriesList.map((s) => {
-      const first = s.episodes[0];
-      const labels = [...new Set(s.episodes.map((e) => (e.credit && e.credit.label) || e.epLabel || "Video"))];
-      const langs = labels.length > 1 ? labels.join(" + ") : labels[0];
-      return `<a class="series-tile" href="post.html?slug=${esc(first.slug)}" aria-label="Open ${esc(s.name)} episode list">
-        <span class="series-tile-media">${first.poster ? `<img src="${esc(first.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="series-tile-glyph" aria-hidden="true">${esc(first.glyph || "V")}</span>`}<span class="series-tile-count">${s.episodes.length} ${s.episodes.length === 1 ? "episode" : "episodes"}</span></span>
-        <span class="series-tile-body">
-          <strong>${esc(s.name)}</strong>
-          <small>${esc(langs)}</small>
-          <span class="series-tile-cta">View episodes ${ICON.arrowRight}</span>
-        </span>
-      </a>`;
-    }).join("");
+    const all = A.allSeries();
+    const fullCount = all.filter((s) => s.kind === "full").length;
+    const collectionCount = all.length - fullCount;
+
+    function kindLabel(s) {
+      return s.kind === "collection" ? "trailers clips" : "full series episodes sinhala dubbed korean drama";
+    }
+    function haystack(s) {
+      return [s.name, s.altName, s.channel, s.format, s.year, kindLabel(s), s.blurb || ""].join(" ").toLowerCase();
+    }
+    function matches(s) {
+      if (state.seriesKind === "full" && s.kind !== "full") return false;
+      if (state.seriesKind === "collection" && s.kind !== "collection") return false;
+      if (state.seriesQ && !haystack(s).includes(state.seriesQ)) return false;
+      return true;
+    }
+    function renderGrid() {
+      const visible = all.filter(matches);
+      grid.innerHTML = visible.map((s) => A.seriesTileHTML(s)).join("");
+      if (emptyEl) emptyEl.hidden = visible.length > 0;
+      if (pill) {
+        pill.textContent = (state.seriesKind === "all" && !state.seriesQ)
+          ? `${all.length} series`
+          : `${visible.length} of ${all.length}`;
+      }
+    }
+
+    if (chips) {
+      const defs = [
+        { id: "all", label: `All (${all.length})` },
+        { id: "full", label: `Full episodes (${fullCount})` },
+        { id: "collection", label: `Trailers & clips (${collectionCount})` },
+      ];
+      chips.innerHTML = defs.map((d) => `<button class="chip${d.id === state.seriesKind ? " active" : ""}" type="button" data-series-kind="${d.id}" aria-pressed="${d.id === state.seriesKind}">${esc(d.label)}</button>`).join("");
+      chips.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-series-kind]");
+        if (!b) return;
+        state.seriesKind = b.dataset.seriesKind;
+        $$(".chip", chips).forEach((c) => {
+          const on = c === b;
+          c.classList.toggle("active", on);
+          c.setAttribute("aria-pressed", String(on));
+        });
+        renderGrid();
+      });
+    }
+    if (searchEl) {
+      searchEl.addEventListener("input", () => {
+        state.seriesQ = searchEl.value.trim().toLowerCase();
+        renderGrid();
+      });
+    }
+    renderGrid();
   }
 
   function initHome() {
     applyHomeSettings();
-    const posts = sortedPosts();
+    const posts = A.feedPosts ? A.feedPosts() : sortedPosts();
+    const allPosts = A.allPosts ? A.allPosts() : posts;
     initBillboard(posts);
-    initRows(posts);
-    renderSeries();
+    initRows(posts, allPosts);
+    initSeriesIndex();
     initBrowse(posts);
     initNavSearch();
 
@@ -590,7 +632,7 @@
       const clearHist = e.target.closest("[data-clear-history]");
       if (clearHist) {
         A.store.remove("vox_history");
-        initRows(posts);
+        initRows(posts, allPosts);
         A.toast("Watch history cleared.");
         return;
       }

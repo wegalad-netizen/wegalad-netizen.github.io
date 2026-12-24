@@ -732,64 +732,6 @@ window.POSTS = [
     `,
   },
   {
-    slug: "boys-over-flowers-sinhala-dubbed",
-    title: "Boys Over Flowers (Sinhala Dubbed) — K-Drama Dub Study",
-    excerpt:
-      "The F4 arrive in Sinhala. A scholarship girl with nothing to lose, four heirs with everything, and a whole school holding its breath — dubbed voices carrying every bit of the original fire.",
-    category: "K-Drama",
-    series: "Boys Over Flowers",
-    epLabel: "Episode 1 · Sinhala Dubbed",
-    epOrder: 1,
-    type: "video",
-    date: "2026-12-20",
-    video: null,
-    youtube: "fwGNZQ4b3ck",
-    poster: "video/kdrama-boys-over-flowers.jpg",
-    duration: 954,
-    credit: {
-      label: "Sinhala Dubbed",
-      title: "Boys Over Flowers episode 01 | sinhala dubbed",
-      source: "Madu with cinema",
-      url: "https://www.youtube.com/watch?v=fwGNZQ4b3ck",
-      license: "Embedded from YouTube",
-    },
-    cover: "cover-6",
-    glyph: "BF",
-    likes: 146,
-    comments: [
-      { name: "Sanduni R.", text: "Jan-di ge voice eka Sinhalen ahalama scene eka thawath hithata danuna. Dub artists la meka harima laasata kala.", date: "2026-12-20T19:37:00" },
-      { name: "Kasun T.", text: "F4 ge arrogance eka Sinhala voice walinuth wenasak na. Gu Jun-pyo ta me voice eka harima fit.", date: "2026-12-20T21:12:00" },
-      { name: "Nethmi S.", text: "Grew up watching this dubbed on daytime TV. Hearing episode one again here brought the whole schoolyard back.", date: "2026-12-21T08:20:00" }
-    ],
-    content: `
-      <p>Some series arrive in a country before the internet does. <em>Boys Over Flowers</em> reached Sri Lankan living rooms through Sinhala dubbing, and for a generation of viewers Jan-di's defiance and Gu Jun-pyo's temper live in Sinhala voices as much as in the original Korean. This study looks at how a dub carries that fire across languages.</p>
-      <p>The clip above is episode one in Sinhala dubbed audio, embedded from YouTube via the Madu with cinema channel. The short promo copy below is our own voice study written for this page.</p>
-
-      <h2>The promo script</h2>
-      <blockquote>
-        <p>“A school that bows to four names. A girl who refuses to bow at all. This is where the flowers start falling. Boys Over Flowers — Sinhala dubbed.”</p>
-      </blockquote>
-
-      <h2>Matching fire, not just words</h2>
-      <p>Good dubbing is acting, not translation. The Sinhala performances keep the original scene's breath — Jan-di's corners-first defiance, the F4's polished certainty — while letting Sinhala rhythm do its own work underneath.</p>
-      <ul>
-        <li><strong>Keep the defiance forward.</strong> Jan-di's lines land on the first word, never trailing into apology.</li>
-        <li><strong>Let arrogance stay smooth.</strong> Gu Jun-pyo never needs volume; the entitlement is in the calm.</li>
-        <li><strong>Protect the schoolyard hush.</strong> Crowd scenes drop a level so the dubbed voices sit on top like they belong there.</li>
-      </ul>
-
-      <h2>Why dubs become the memory</h2>
-      <p>For many viewers the dubbed voice is not a substitute — it is the version they grew up with, quoted at school the next morning. A dub that matches energy instead of copying tone becomes the definitive performance for that audience, sometimes for decades.</p>
-
-      <h2>Bringing this care to your dub</h2>
-      <p>Whether you are localising a series for a new market or re-voicing a classic for a new generation, the performance has to survive the language change intact. Send us the scene through the <a href="hire.html#brief">project brief</a> and tell us which moment must land no matter what.</p>
-
-      <div class="callout">
-        <p><strong>Planning a dubbed release?</strong> Mention “dub study” in your brief and we’ll send a scene-matched sample take within two business days.</p>
-      </div>
-    `,
-  },
-  {
     slug: "descendants-of-the-sun-sinhala-dubbed",
     title: "Descendants of the Sun (Sinhala Dubbed) — K-Drama Dub Study",
     excerpt:

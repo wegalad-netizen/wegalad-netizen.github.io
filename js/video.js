@@ -26,10 +26,28 @@
   let ytPollTimer = null;
   let ytPreviewTime = null;
   let ytLoadTimer = null;
+  let ytPendingStart = 0;
+  let ytPendingSlug = "";
+  const resumeRequests = {};
+
+  // A post page can ask the cinema player to resume at ?t= seconds once the title opens.
+  function setResume(slug, seconds) {
+    const key = String(slug || "");
+    const sec = Number(seconds);
+    if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(key) || !isFinite(sec) || sec <= 0) return;
+    resumeRequests[key] = Math.round(sec);
+  }
+  function consumeResume(slug) {
+    const key = String(slug || "");
+    const sec = resumeRequests[key] || 0;
+    if (sec) delete resumeRequests[key];
+    return sec;
+  }
 
   const $id = (id) => document.getElementById(id);
   function emit(name, detail) {
-    try { document.dispatchEvent(new CustomEvent(name, { detail: detail || {} })); } catch (e) { /* ignore */ }
+    // Bubbles so window-level subscribers (core watch history, post Up Next) hear overlay events.
+    try { document.dispatchEvent(new CustomEvent(name, { detail: detail || {}, bubbles: true })); } catch (e) { /* ignore */ }
   }
 
   /* ---------------- markup ---------------- */
@@ -66,7 +84,10 @@
           </div>
           <div class="video-dialog-foot">
             <p class="video-credit" id="video-credit"></p>
-            <a class="btn btn-ghost btn-sm video-more" id="video-more" href="#">More info ${ICON.arrowRight}</a>
+            <div class="video-dialog-actions">
+              <a class="btn btn-primary btn-sm video-next" id="video-next" href="#" hidden>Next episode ${ICON.arrowRight}</a>
+              <a class="btn btn-ghost btn-sm video-more" id="video-more" href="#">More info ${ICON.arrowRight}</a>
+            </div>
           </div>
         </div>
       </div>
@@ -174,12 +195,27 @@
     const kicker = $id("video-modal-kicker");
     if (kicker) {
       const isYT = isYouTube(post);
-      kicker.innerHTML = `Now playing <span class="bb-dot" aria-hidden="true"></span> ${esc(post.category || "Video")}${isYT ? ' <span class="bb-dot" aria-hidden="true"></span> YouTube trailer' : ""}`;
+      const kind = isYT ? (post.episode ? "Sinhala dubbed episode" : "YouTube trailer") : "";
+      kicker.innerHTML = `Now playing <span class="bb-dot" aria-hidden="true"></span> ${esc(post.category || "Video")}${kind ? ` <span class="bb-dot" aria-hidden="true"></span> ${esc(kind)}` : ""}`;
     }
     const credit = $id("video-credit");
-    if (credit) credit.innerHTML = creditHTML(post) || "Original VOX video demo.";
+    if (credit) credit.innerHTML = creditHTML(post) || "Original VOX video.";
     const more = $id("video-more");
     if (more) more.href = "post.html?slug=" + encodeURIComponent(post.slug);
+    const nextEl = $id("video-next");
+    if (nextEl) {
+      const next = post && post.episode && typeof App.nextEpisode === "function" ? App.nextEpisode(post) : null;
+      if (next) {
+        const short = App.episodeShortLabel ? App.episodeShortLabel(next) : "next";
+        nextEl.hidden = false;
+        nextEl.href = "post.html?slug=" + encodeURIComponent(next.slug);
+        nextEl.innerHTML = `Next episode <span class="video-next-ep">${esc(short)}</span> ${ICON.arrowRight}`;
+        nextEl.setAttribute("aria-label", "Next episode: " + next.title);
+      } else {
+        nextEl.hidden = true;
+        nextEl.removeAttribute("href");
+      }
+    }
   }
 
   /* ---------------- mini player ---------------- */
@@ -446,8 +482,11 @@
     if (ytLoadTimer) { clearTimeout(ytLoadTimer); ytLoadTimer = null; }
   }
 
-  function loadYouTubeVideo(post, autoplay) {
+  function loadYouTubeVideo(post, autoplay, startAt) {
     ytWantAutoplay = autoplay;
+    ytPendingStart = 0;
+    ytPendingSlug = "";
+    const start = Math.max(0, Number(startAt) || 0);
     ytLoadedId = post.youtube;
     state.loading = true;
     ytPreviewTime = null;
@@ -466,8 +505,8 @@
       }
     }, 5000);
     try {
-      if (autoplay) ytPlayer.loadVideoById({ videoId: post.youtube, startSeconds: 0 });
-      else ytPlayer.cueVideoById({ videoId: post.youtube, startSeconds: 0 });
+      if (autoplay) ytPlayer.loadVideoById({ videoId: post.youtube, startSeconds: start });
+      else ytPlayer.cueVideoById({ videoId: post.youtube, startSeconds: start });
     } catch (e) {
       state.loading = false;
       clearYtLoadTimer();
@@ -475,10 +514,13 @@
     }
   }
 
-  function ensureYouTube(autoplay) {
+  function ensureYouTube(autoplay, startAt) {
     const post = activePost();
     if (!post || !post.youtube) return;
     ytWantAutoplay = !!autoplay;
+    const requested = Math.max(0, Number(startAt) || 0);
+    // A second call while the API is still loading (e.g. tapping play early) must not wipe a ?t= resume.
+    const start = (ytCreating && ytPendingSlug === post.slug && requested === 0) ? Math.max(0, Number(ytPendingStart) || 0) : requested;
 
     if (ytReady && ytPlayer) {
       if (ytLoadedId === post.youtube) {
@@ -486,14 +528,16 @@
         state.loading = false;
         clearYtLoadTimer();
         sync();
-        try { ytPlayer.seekTo(0, true); } catch (e) { /* ignore */ }
+        try { ytPlayer.seekTo(start, true); } catch (e) { /* ignore */ }
         if (autoplay) ytPlay();
       } else {
-        loadYouTubeVideo(post, !!autoplay);
+        loadYouTubeVideo(post, !!autoplay, start);
       }
       return;
     }
 
+    ytPendingStart = start;
+    ytPendingSlug = post.slug;
     state.loading = true;
     sync();
     if (ytCreating) return;
@@ -568,12 +612,23 @@
     if (post.youtube !== ytInitialId) {
       ytInitialId = post.youtube;
       ytLoadedId = post.youtube;
-      try { ytPlayer.cueVideoById(post.youtube); } catch (e) { /* ignore */ }
+      const start = ytPendingStart;
+      ytPendingStart = 0;
+      ytPendingSlug = "";
+      try { ytPlayer.cueVideoById({ videoId: post.youtube, startSeconds: start }); } catch (e) { /* ignore */ }
     }
 
     clearYtLoadTimer();
     state.loading = false;
     syncMute();
+    if (ytPendingStart > 0) {
+      const start = ytPendingStart;
+      ytPendingStart = 0;
+      ytPendingSlug = "";
+      try { ytPlayer.seekTo(start, true); } catch (e) { /* ignore */ }
+    } else {
+      ytPendingSlug = "";
+    }
     if (ytWantAutoplay) {
       state.ended = false;
       try { ytPlayer.playVideo(); } catch (e) { /* ignore */ }
@@ -633,7 +688,7 @@
     ytCreating = false;
     state.loading = false;
     state.playing = false;
-    toast("This trailer can't be embedded here — use “Watch on YouTube” in the credit line.");
+    toast("This video can't be embedded here — use “Watch on YouTube” in the credit line.");
     sync();
   }
 
@@ -675,6 +730,7 @@
     const yt = isYouTube(post);
     const newSlug = state.slug !== slug;
     const modeChanged = state.mode !== (yt ? "youtube" : "native");
+    const startAt = consumeResume(slug);
 
     if (yt) {
       if (newSlug || modeChanged) {
@@ -691,7 +747,7 @@
         openModal();
         pauseInlineVideos();
         sync();
-        ensureYouTube(autoplay);
+        ensureYouTube(autoplay, startAt);
         return;
       }
       // Reopening the same trailer from the mini player: continue where it paused.
@@ -699,12 +755,13 @@
         state.ended = false;
         if (ytReady && ytPlayer) { try { ytPlayer.seekTo(0, true); } catch (e) { /* ignore */ } }
       }
+      if (startAt > 0 && ytReady && ytPlayer) { try { ytPlayer.seekTo(startAt, true); } catch (e) { /* ignore */ } }
       syncMute();
       openModal();
       pauseInlineVideos();
       if (autoplay) {
         if (ytReady && ytPlayer) ytPlay();
-        else ensureYouTube(true);
+        else ensureYouTube(true, startAt);
       }
       sync();
       return;
@@ -722,6 +779,15 @@
       try { video.pause(); } catch (e) { /* ignore */ }
       video.src = post.video;
       video.poster = post.poster || "";
+      if (startAt > 0) {
+        const applyStart = () => {
+          const dur = isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+          const sec = dur ? Math.min(startAt, Math.max(0, dur - 0.25)) : startAt;
+          try { video.currentTime = sec; } catch (e) { /* ignore */ }
+        };
+        if (video.readyState >= 1) applyStart();
+        else video.addEventListener("loadedmetadata", applyStart, { once: true });
+      }
       try { video.load(); } catch (e) { /* ignore */ }
       updateModalMeta(post);
       setMediaSession(post);
@@ -1144,6 +1210,7 @@
     stop: stopPlayer,
     togglePlay,
     seekToRatio,
+    setResume,
     sync,
     isOpen: () => state.modalOpen,
     currentSlug: () => state.slug,

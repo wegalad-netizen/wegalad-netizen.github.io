@@ -53,6 +53,7 @@
   <link rel="stylesheet" href="css/plex-base.css">
   <link rel="stylesheet" href="css/plex-video.css">
   <link rel="stylesheet" href="css/plex-home.css">
+  <link rel="stylesheet" href="css/series.css">
   <link rel="stylesheet" href="css/motion.css">
 </head>
 <body data-page="home">
@@ -71,6 +72,7 @@
       <ul class="nav-links" id="nav-links">
         <li><a href="index.html" data-nav="home">Home</a></li>
         <li><a href="index.html#demos" data-nav="demos">Demos</a></li>
+        <li><a href="series.html" data-nav="series">Series</a></li>
         <li><a href="hire.html" data-nav="hire">Hire VOX</a></li>
         <li><a href="about.html" data-nav="about">About</a></li>
         <li><a href="studio.html?login=1" data-nav="studio">Owner studio</a></li>
@@ -120,13 +122,21 @@
       <div class="container">
         <div class="section-head reveal">
           <div>
-            <p class="kicker">TV Series</p>
-            <h2 id="series-index-title">Series &amp; episodes</h2>
-            <p>Every series on VOX in one place. Open a series to jump straight to its episode list — trailers, dubbed episodes and clips.</p>
+            <p class="kicker">K-Drama · Sinhala dubbed</p>
+            <h2 id="series-index-title">Series &amp; full episodes</h2>
+            <p>Complete Sinhala-dubbed Korean dramas, episode by episode, plus trailer collections. Open a series for its episode guide and keep your place across every episode.</p>
           </div>
           <span class="count-pill" id="series-count">Loading…</span>
         </div>
+        <div class="series-tools" id="series-tools">
+          <div class="chips" id="series-filter-chips" role="group" aria-label="Filter series"></div>
+          <div class="search-wrap series-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input class="search-input" id="series-search" type="search" placeholder="Search series…" aria-label="Search series" autocomplete="off">
+          </div>
+        </div>
         <div class="series-grid" id="series-grid"></div>
+        <div class="empty-state" id="series-empty" hidden><strong>No series match</strong>Try another search or filter.</div>
       </div>
     </section>
 
@@ -304,6 +314,7 @@
           <h3>Explore</h3>
           <ul>
             <li><a href="index.html#demos">Demos &amp; notes</a></li>
+            <li><a href="series.html">Series &amp; episodes</a></li>
             <li><a href="index.html#services">What we voice</a></li>
             <li><a href="index.html#community">Community wall</a></li>
             <li><a href="about.html">About VOX</a></li>
@@ -329,6 +340,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/posts.js"></script>
+  <script src="js/series-data.js"></script>
   <script src="js/core.js"></script>
   <script src="js/video.js"></script>
   <script src="js/home.js"></script>

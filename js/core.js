@@ -4,7 +4,8 @@
 (function () {
   "use strict";
 
-  const POSTS = Array.isArray(window.POSTS) ? window.POSTS : [];
+  const BASE_POSTS = Array.isArray(window.POSTS) ? window.POSTS : [];
+  let POSTS = BASE_POSTS.slice();
   const CFG = window.VOX || {};
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -952,32 +953,261 @@
   }
 
   const initials = (name) => String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+
+  /* ============================================================
+     Full-episode series catalogue (Korean dramas, Sinhala dubbed)
+     Compact data in js/series-data.js expands into normal posts so
+     comments, likes, My List, watch history, search and playback
+     all work on episode URLs like post.html?slug=...-ep-12.
+     ============================================================ */
+  const SERIES_SOURCE = Array.isArray(window.VOX_SERIES) ? window.VOX_SERIES : [];
+  const SERIES_CATALOG = [];
+  const EPISODE_POSTS = [];
+  const catalogSlug = (value) => {
+    const s = String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/g, "");
+    return s || "series";
+  };
+  function buildEpisodeContent(s, ep) {
+    const source = s.channelUrl
+      ? `<a href="${esc(s.channelUrl)}" target="_blank" rel="noopener noreferrer">${esc(s.channel)}</a>`
+      : esc(s.channel);
+    const facts = [
+      `<li><strong>Series:</strong> ${esc(s.name)}${s.altName ? ` (${esc(s.altName)})` : ""}</li>`,
+      `<li><strong>Episode:</strong> ${esc(ep.label)} of ${s.episodeCount}</li>`,
+      `<li><strong>Runtime:</strong> ${fmtTime(ep.dur)}</li>`,
+      (s.network || s.year) ? `<li><strong>Original run:</strong> ${esc([s.network, s.year].filter(Boolean).join(" · "))}</li>` : "",
+      "<li><strong>Original language:</strong> Korean</li>",
+      "<li><strong>Dub:</strong> Sinhala</li>",
+      `<li><strong>Source:</strong> ${source} on YouTube</li>`,
+    ].filter(Boolean).join("");
+    const hub = `series.html?slug=${encodeURIComponent(s.slug)}`;
+    return `
+      <p><strong>${esc(s.name)}</strong> — ${esc(ep.label)} in Sinhala. This page streams the complete Sinhala-dubbed episode, embedded from YouTube via ${esc(s.channel)}.</p>
+      <p>${esc(s.blurb)}</p>
+      <h2>Episode details</h2>
+      <ul>${facts}</ul>
+      <p><a href="${hub}">Browse every episode of ${esc(s.name)}</a> for the full episode guide, watch progress and series details.</p>
+      <div class="callout">
+        <p><strong>Full episode · Sinhala dubbed.</strong> Playback uses the YouTube upload from ${esc(s.channel)}. VOX hosts no video footage from this series.</p>
+      </div>`;
+  }
+  (function expandSeriesCatalog() {
+    const usedSlugs = new Set(BASE_POSTS.map((p) => p.slug));
+    SERIES_SOURCE.forEach((raw, si) => {
+      if (!raw || typeof raw !== "object") return;
+      const name = String(raw.name || "").trim();
+      if (!name) return;
+      const slug = /^[a-z0-9][a-z0-9-]{1,60}$/.test(String(raw.slug || "")) ? String(raw.slug) : catalogSlug(name);
+      const rawEps = Array.isArray(raw.episodes) ? raw.episodes.slice() : [];
+      rawEps.sort((a, b) => ((Number(a.ep) || 0) - (Number(b.ep) || 0)));
+      const legacy = raw.legacyFirst && typeof raw.legacyFirst === "object" ? raw.legacyFirst : null;
+      const legacySlug = legacy && /^[a-z0-9][a-z0-9-]{1,80}$/.test(String(legacy.slug || "")) ? String(legacy.slug) : "";
+      const blurb = String(raw.blurb || "").trim();
+      const firstSentence = (blurb.match(/^[\s\S]*?[.!?](?=\s|$)/) || [blurb])[0].trim();
+      const channel = String(raw.channel || "YouTube").trim();
+      const channelUrl = /^https:\/\//i.test(String(raw.channelUrl || "")) ? String(raw.channelUrl) : "";
+      const altName = String(raw.altName || "").trim();
+      const glyph = name.replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "VX";
+      const added = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.added || "")) ? String(raw.added) : "2026-12-24";
+      const total = rawEps.filter((e) => e && /^[A-Za-z0-9_-]{11}$/.test(String(e.yt || "").trim())).length;
+      if (!total) return;
+      const catalog = {
+        slug, name, altName, origin: String(raw.origin || "Korean"), format: String(raw.format || "Korean drama"),
+        year: String(raw.year || ""), network: String(raw.network || ""), channel, channelUrl, blurb, added, order: si,
+        poster: /^[a-z0-9_./-]+\.(jpe?g|png|webp|avif)$/i.test(String(raw.poster || "")) ? String(raw.poster) : `video/series/${slug}/01.jpg`,
+        episodes: [], episodeCount: 0, totalDuration: 0, seasons: [],
+      };
+      const posts = [];
+      rawEps.forEach((e, i) => {
+        if (!e || typeof e !== "object") return;
+        const num = Number(e.ep) || (i + 1);
+        const yt = String(e.yt || "").trim();
+        if (!/^[A-Za-z0-9_-]{11}$/.test(yt)) return;
+        const dur = Math.max(1, Math.round(Number(e.dur) || 0));
+        const label = String(e.label || `Episode ${num}`).trim();
+        const titleLabel = label.replace(/\s*·\s*/g, ", ");
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(e.date || "")) ? String(e.date) : added;
+        const poster = /^[a-z0-9_./-]+\.(jpe?g|png|webp|avif)$/i.test(String(e.poster || "")) ? String(e.poster) : `video/series/${slug}/${String(num).padStart(2, "0")}.jpg`;
+        let epSlug = legacySlug && num === 1 ? legacySlug : `${slug}-ep-${num}`;
+        if (usedSlugs.has(epSlug)) epSlug = `${slug}-ep-${num}`;
+        if (usedSlugs.has(epSlug)) return;
+        usedSlugs.add(epSlug);
+        const isLegacy = !!(legacySlug && num === 1 && epSlug === legacySlug);
+        const seedComments = isLegacy && Array.isArray(legacy.comments)
+          ? legacy.comments.filter((c) => c && typeof c.name === "string" && typeof c.text === "string").map((c) => ({
+              name: c.name.slice(0, 60), text: c.text.slice(0, 600), date: typeof c.date === "string" ? c.date : "",
+            }))
+          : [];
+        const post = {
+          slug: epSlug,
+          title: `${name} — ${titleLabel} (Sinhala Dubbed)`,
+          excerpt: `${name}, ${label}: full Sinhala-dubbed episode. ${firstSentence}`.slice(0, 340),
+          category: "K-Drama",
+          series: name,
+          seriesSlug: slug,
+          epLabel: label,
+          epOrder: num,
+          epNumber: num,
+          season: Number(e.season) || 0,
+          episode: true,
+          type: "video",
+          date,
+          added,
+          video: null,
+          youtube: yt,
+          poster,
+          duration: dur,
+          credit: {
+            label: "Sinhala Dubbed",
+            title: `${name} — ${label}`,
+            source: channel,
+            url: `https://www.youtube.com/watch?v=${yt}`,
+            license: "Embedded from YouTube",
+          },
+          cover: `cover-${(i % 6) + 1}`,
+          glyph,
+          likes: isLegacy ? Math.max(0, Number(legacy.likes) || 0) : 0,
+          comments: seedComments,
+          content: "",
+          sourceViews: Number(e.views) || 0,
+        };
+        post.content = buildEpisodeContent(catalog, { label, dur });
+        posts.push(post);
+        EPISODE_POSTS.push(post);
+      });
+      if (!posts.length) return;
+      catalog.episodes = posts;
+      catalog.episodeCount = posts.length;
+      catalog.totalDuration = posts.reduce((sum, p) => sum + (p.duration || 0), 0);
+      catalog.seasons = [...new Set(posts.map((p) => p.season).filter(Boolean))].sort((a, b) => a - b);
+      SERIES_CATALOG.push(catalog);
+    });
+  })();
+  POSTS = BASE_POSTS.concat(EPISODE_POSTS);
+  try { window.POSTS = POSTS; } catch (e) { /* ignore */ }
+
   const getPost = (slug) => allPosts().find((p) => p.slug === slug);
   const isYouTube = (post) => !!(post && post.youtube);
   const hasVideo = (post) => !!(post && (post.video || post.youtube));
-  const sortedPosts = () => allPosts().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const seriesName = (post) => (post && post.series ? String(post.series) : "");
+  const isEpisode = (post) => !!(post && post.episode);
+  const sortedPosts = () => allPosts().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const feedPosts = () => sortedPosts().filter((p) => !isEpisode(p));
+  const seriesBySlug = (slug) => SERIES_CATALOG.find((s) => s.slug === slug) || null;
+  const seriesForPost = (post) => (post && post.seriesSlug ? seriesBySlug(post.seriesSlug) : null);
+  const seriesHubURL = (seriesOrSlug) => "series.html?slug=" + encodeURIComponent(typeof seriesOrSlug === "string" ? seriesOrSlug : (seriesOrSlug && seriesOrSlug.slug) || "");
   const seriesPosts = (post) => {
     const name = seriesName(post);
     if (!name) return [];
+    if (post.seriesSlug) {
+      const catalog = seriesBySlug(post.seriesSlug);
+      if (catalog) return catalog.episodes.slice().sort((a, b) => ((Number(a.epOrder) || 0) - (Number(b.epOrder) || 0)) || String(a.date).localeCompare(String(b.date)));
+    }
     return allPosts()
       .filter((p) => seriesName(p) === name)
       .sort((a, b) => ((Number(a.epOrder) || 0) - (Number(b.epOrder) || 0)) || String(a.date).localeCompare(String(b.date)));
   };
+  const prevEpisode = (post) => {
+    if (!isEpisode(post)) return null;
+    const eps = seriesPosts(post);
+    const i = eps.findIndex((p) => p.slug === post.slug);
+    return i > 0 ? eps[i - 1] : null;
+  };
+  const nextEpisode = (post) => {
+    if (!isEpisode(post)) return null;
+    const eps = seriesPosts(post);
+    const i = eps.findIndex((p) => p.slug === post.slug);
+    return i >= 0 ? (eps[i + 1] || null) : null;
+  };
+  function episodeShortLabel(post) {
+    if (!post) return "";
+    const m = /Season\s+(\d+)\s*[·,-]?\s*Episode\s+(\d+)/i.exec(post.epLabel || "");
+    if (m) return `S${m[1]} E${m[2]}`;
+    const p = /^Part\s+(\d+)/i.exec(post.epLabel || "");
+    if (p) return `P${p[1]}`;
+    const n = Number(post.epNumber) || Number(post.epOrder) || 0;
+    return n > 0 ? `E${n}` : String(post.epLabel || "Episode");
+  }
+  function seriesWatchInfo(series) {
+    const eps = (series && series.episodes) || [];
+    const hist = watchHistory();
+    let sum = 0, watched = 0, last = null, lastRec = null;
+    eps.forEach((ep) => {
+      const rec = hist[ep.slug];
+      const r = rec ? Math.max(0, Math.min(1, Number(rec.r) || 0)) : 0;
+      sum += r;
+      if (r >= 0.98) watched += 1;
+      if (rec && r > 0.01 && (!lastRec || (Number(rec.t) || 0) >= (Number(lastRec.t) || 0))) { last = ep; lastRec = rec; }
+    });
+    let next = eps[0] || null;
+    let lastRatio = 0;
+    if (last && lastRec) {
+      lastRatio = Math.max(0, Math.min(1, Number(lastRec.r) || 0));
+      const idx = eps.indexOf(last);
+      next = lastRatio >= 0.98 ? (eps[idx + 1] || null) : last;
+    }
+    return { total: eps.length, watched, progress: eps.length ? sum / eps.length : 0, last, lastRatio, next };
+  }
   const allSeries = () => {
+    const catalog = SERIES_CATALOG.map((s) => ({
+      name: s.name, slug: s.slug, kind: "full", episodes: s.episodes, latest: s.added, added: s.added,
+      poster: s.poster, altName: s.altName, channel: s.channel, format: s.format, totalDuration: s.totalDuration,
+      order: s.order, hubUrl: seriesHubURL(s),
+    }));
+    const catalogNames = new Set(SERIES_CATALOG.map((s) => s.name));
     const byName = new Map();
-    sortedPosts().forEach((p) => {
+    feedPosts().forEach((p) => {
       const name = seriesName(p);
-      if (!name) return;
+      if (!name || catalogNames.has(name)) return;
       if (!byName.has(name)) byName.set(name, []);
       byName.get(name).push(p);
     });
-    return [...byName.entries()].map(([name, eps]) => ({
-      name,
-      episodes: eps.slice().sort((a, b) => ((Number(a.epOrder) || 0) - (Number(b.epOrder) || 0)) || String(a.date).localeCompare(String(b.date))),
-      latest: eps.reduce((m, p) => (String(p.date) > String(m) ? String(p.date) : m), ""),
-    })).sort((a, b) => String(b.latest).localeCompare(String(a.latest)));
+    const collections = [...byName.entries()].map(([name, eps]) => {
+      const sorted = eps.slice().sort((a, b) => ((Number(a.epOrder) || 0) - (Number(b.epOrder) || 0)) || String(a.date).localeCompare(String(b.date)));
+      return {
+        name, slug: "", kind: "collection", episodes: sorted,
+        latest: sorted.reduce((m, p) => (String(p.date) > String(m) ? String(p.date) : m), ""),
+        poster: (sorted[0] && sorted[0].poster) || "", altName: "", channel: "", format: "", totalDuration: 0, order: 0,
+        hubUrl: "post.html?slug=" + encodeURIComponent(sorted[0] ? sorted[0].slug : ""),
+      };
+    }).sort((a, b) => String(b.latest).localeCompare(String(a.latest)));
+    return catalog.concat(collections);
   };
+  function seriesTileHTML(s) {
+    if (!s) return "";
+    if (s.kind === "collection") {
+      const first = s.episodes[0] || {};
+      const count = s.episodes.length;
+      const labels = [...new Set(s.episodes.map((e) => (e.credit && e.credit.label) || e.epLabel || "Video"))];
+      return `<a class="series-tile is-collection" href="post.html?slug=${esc(first.slug || "")}" aria-label="Open ${esc(s.name)} trailer collection">
+        <span class="series-tile-media">${first.poster ? `<img src="${esc(first.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="series-tile-glyph" aria-hidden="true">${esc(first.glyph || "V")}</span>`}<span class="series-tile-count">${count} ${count === 1 ? "video" : "videos"}</span></span>
+        <span class="series-tile-body">
+          <strong>${esc(s.name)}</strong>
+          <small>Trailers &amp; clips · ${esc(labels.join(" + "))}</small>
+          <span class="series-tile-cta">Open collection ${ICON.arrowRight}</span>
+        </span>
+      </a>`;
+    }
+    const info = seriesWatchInfo(s);
+    const pct = Math.round((info.progress || 0) * 100);
+    let state = "Start " + ((s.episodes[0] && s.episodes[0].epLabel) || "Episode 1");
+    if (info.last) state = info.next ? ("Continue " + (info.next.epLabel || "next episode")) : "All episodes watched";
+    const metaBits = [s.channel, s.format || "Korean drama", s.year || ""].filter(Boolean);
+    return `<a class="series-tile is-full" href="${esc(s.hubUrl || seriesHubURL(s.slug))}" aria-label="Open ${esc(s.name)} episode guide">
+      <span class="series-tile-media">
+        ${s.poster ? `<img src="${esc(s.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="series-tile-glyph" aria-hidden="true">${esc((s.episodes[0] && s.episodes[0].glyph) || "V")}</span>`}
+        <span class="series-tile-count">${info.total} ${info.total === 1 ? "episode" : "episodes"}</span>
+        <span class="series-tile-dub">Sinhala Dubbed</span>
+        ${pct > 0 ? `<span class="series-tile-progress" aria-hidden="true"><i style="width:${Math.min(100, pct)}%"></i></span>` : ""}
+      </span>
+      <span class="series-tile-body">
+        <strong>${esc(s.name)}</strong>
+        <small>${esc(metaBits.join(" · "))}</small>
+        <span class="series-tile-state">${esc(state)}${pct > 0 ? ` · ${pct}% watched` : ""}</span>
+        <span class="series-tile-cta">View episodes ${ICON.arrowRight}</span>
+      </span>
+    </a>`;
+  }
 
   const readMins = (post) => Math.max(2, Math.ceil(String(post.content || "").replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length / 190));
 
@@ -1259,8 +1489,12 @@
     const slug = esc(post.slug);
     if (isYouTube(post)) {
       const c = post.credit || {};
-      const playLabel = !c.label || c.label === "Official trailer" ? "Play official trailer" : `Play ${c.label}`;
-      const badgeLabel = !c.label || c.label === "Official trailer" ? "Official" : c.label;
+      const playLabel = post.episode
+        ? `Play ${episodeShortLabel(post) || "episode"}`
+        : (!c.label || c.label === "Official trailer" ? "Play official trailer" : `Play ${c.label}`);
+      const badgeLabel = post.episode
+        ? "Sinhala Dubbed"
+        : (!c.label || c.label === "Official trailer" ? "Official" : c.label);
       return `<figure class="post-video post-video-yt reveal" data-player-box="${slug}">
         <div class="post-video-frame has-facade">
           <button class="post-video-facade" type="button" data-play="${slug}" aria-label="${esc(playLabel)}: ${esc(post.title)}">
@@ -1292,7 +1526,8 @@
     </figure>`;
   }
 
-  const NEWEST_TS = POSTS.reduce((m, p) => Math.max(m, Date.parse(p.date || "") || 0), 0);
+  // "NEW" reflects the newest editorial drop, not the back-catalogue episode dates.
+  const NEWEST_TS = POSTS.filter((p) => !isEpisode(p)).reduce((m, p) => Math.max(m, Date.parse(p.date || "") || 0), 0);
   const isNewPost = (post) => {
     const t = Date.parse((post && post.date) || "") || 0;
     return NEWEST_TS > 0 && t > 0 && (NEWEST_TS - t) <= 7 * 86400000;
@@ -1405,7 +1640,7 @@
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
 
-    const pageMap = { home: "home", post: "demos", hire: "hire", about: "about", studio: "studio" };
+    const pageMap = { home: "home", post: "demos", series: "series", hire: "hire", about: "about", studio: "studio" };
     const active = pageMap[page];
     $$(".nav-links a[data-nav]").forEach((a) => { if (a.dataset.nav === active) { a.classList.add("active"); a.setAttribute("aria-current", "page"); } });
 
@@ -1418,7 +1653,7 @@
       const randLink = li.querySelector("a");
       if (randLink) randLink.addEventListener("click", (e) => {
         e.preventDefault();
-        const pool = allPosts().filter(hasVideo);
+        const pool = feedPosts().filter(hasVideo);
         const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : allPosts()[0];
         if (pick) location.href = "post.html?slug=" + encodeURIComponent(pick.slug);
       });
@@ -1599,7 +1834,9 @@
     loadSiteSettings, loadFullSettings, saveSettings, getSiteSettings, isOwnersPick,
     hasPermission, canModerate, canCurate, isSiteSuspended, googleCredentialAvailable,
     trackEvent, fetchComments, fetchCommentCounts, fetchCommunityWall, submitComment,
-    seriesName, seriesPosts, allSeries,
+    seriesName, seriesPosts, allSeries, isEpisode, feedPosts, seriesBySlug, seriesForPost,
+    seriesCatalog: () => SERIES_CATALOG, seriesHubURL, seriesWatchInfo, seriesTileHTML,
+    nextEpisode, prevEpisode, episodeShortLabel,
   };
 
   document.addEventListener("DOMContentLoaded", () => {
