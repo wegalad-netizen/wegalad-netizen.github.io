@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "package": "dev.vox.admin",
-  "versionCode": 2,
-  "versionName": "1.1",
+  "versionCode": 3,
+  "versionName": "1.2",
   "minVersionCode": 1,
-  "path": "VOX-Admin-2.apk",
+  "path": "VOX-Admin-3.apk",
   "size": 182190,
-  "sha256": "b19a50a649802680d4dae673897f670f9686d1736364409c3f32320d0e538d69",
-  "notes": "Adds automatic update checks, verified APK downloads and one-tap installation.",
-  "publishedAt": "2026-12-25T02:03:12Z"
+  "sha256": "db0d858312295f90477bf8fb6d418db4727c605d508b616b9ae97a951022badc",
+  "notes": "Releases are now built, signed and published automatically by GitHub Actions. Includes automatic update checks, size and SHA-256 verification, and one-tap installation.",
+  "publishedAt": "2026-12-25T02:46:02Z"
 }

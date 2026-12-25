@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "package": "dev.vox.owner",
-  "versionCode": 2,
-  "versionName": "1.1",
+  "versionCode": 3,
+  "versionName": "1.2",
   "minVersionCode": 1,
-  "path": "VOX-Owner-2.apk",
+  "path": "VOX-Owner-3.apk",
   "size": 186286,
-  "sha256": "c6e9275c888c8f6eb64f62f46e99e310cdeee1f8474a1433a9c9082892a9b325",
-  "notes": "Adds automatic update checks, verified APK downloads and one-tap installation.",
-  "publishedAt": "2026-12-25T02:03:12Z"
+  "sha256": "3cdb52cb0f6356d1c4e2a826722ea2653dbcc504308f1ab482554e1f0cd2ad8f",
+  "notes": "Releases are now built, signed and published automatically by GitHub Actions. Includes automatic update checks, size and SHA-256 verification, and one-tap installation.",
+  "publishedAt": "2026-12-25T02:46:02Z"
 }
