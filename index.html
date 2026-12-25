@@ -83,9 +83,7 @@
   </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" href="assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/pages.css">
@@ -135,7 +133,7 @@
     <!-- ================= BILLBOARD ================= -->
     <section class="billboard" id="billboard" aria-label="Featured videos">
       <div class="billboard-bgs" id="billboard-bgs" aria-hidden="true"><!-- seo:billboard-bgs:start -->
-<div class="bb-bg active" data-bb-bg="0" aria-hidden="true"><div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-squid-game.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div></div>
+<div class="bb-bg active" data-bb-bg="0" aria-hidden="true"><div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-squid-game.jpg" alt="" width="640" height="360" loading="eager" fetchpriority="high" decoding="async" draggable="false"></div></div>
 <!-- seo:billboard-bgs:end --></div>
       <div class="billboard-shade" aria-hidden="true"></div>
       <div class="container billboard-inner">
@@ -184,7 +182,7 @@
         <div class="posts-grid"><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/squid-game-kdrama-trailer-read/" aria-label="Open Squid Game — K-Drama Trailer Read">
-          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-squid-game.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-squid-game.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -196,7 +194,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/all-of-us-are-dead-kdrama-trailer-read/" aria-label="Open All of Us Are Dead — K-Drama Trailer Read">
-          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-all-of-us-are-dead.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-all-of-us-are-dead.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -208,7 +206,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/extraordinary-attorney-woo-kdrama-voice-study/" aria-label="Open Extraordinary Attorney Woo — K-Drama Voice Study">
-          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-attorney-woo.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-attorney-woo.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -220,7 +218,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/queen-of-tears-kdrama-promo/" aria-label="Open Queen of Tears — K-Drama Promo Read">
-          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-queen-of-tears.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-queen-of-tears.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -232,7 +230,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/crash-landing-on-you-kdrama-voice-study/" aria-label="Open Crash Landing on You — K-Drama Voice Study">
-          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/kdrama-crash-landing-on-you.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/kdrama-crash-landing-on-you.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -244,7 +242,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/descendants-of-the-sun-sinhala-dubbed/" aria-label="Open Descendants of the Sun (Sinhala Dubbed) — K-Drama Dub Study">
-          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/kdrama-descendants-of-the-sun.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/kdrama-descendants-of-the-sun.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -256,7 +254,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/neon-horizons-brand-anthem/" aria-label="Open Neon Horizons — Brand Anthem Spot">
-          <div class="cover cover-1 has-poster"><img class="cover-img" src="video/neon-horizons.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-1 has-poster"><img class="cover-img" src="video/neon-horizons.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Commercial">Commercial</span>
         </a>
       </div>
@@ -268,7 +266,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/crash-landing-on-you-sinhala-dubbed/" aria-label="Open Crash Landing on You (Sinhala Dubbed) — K-Drama Dub Study">
-          <div class="cover cover-1 has-poster"><img class="cover-img" src="video/kdrama-crash-landing-sinhala.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-1 has-poster"><img class="cover-img" src="video/kdrama-crash-landing-sinhala.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -280,7 +278,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/lovely-runner-kdrama-promo/" aria-label="Open Lovely Runner — K-Drama Promo Read">
-          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-lovely-runner.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-lovely-runner.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -292,7 +290,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/hometown-cha-cha-cha-kdrama-promo/" aria-label="Open Hometown Cha-Cha-Cha — K-Drama Promo Read">
-          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-hometown-cha-cha-cha.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-hometown-cha-cha-cha.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -304,7 +302,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/map-in-the-attic-character/" aria-label="Open The Map in the Attic — Character Read">
-          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/map-in-the-attic.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/map-in-the-attic.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Character">Character</span>
         </a>
       </div>
@@ -316,7 +314,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/the-quiet-hours-narration/" aria-label="Open The Quiet Hours — Audiobook Sample">
-          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/quiet-hours.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/quiet-hours.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Narration">Narration</span>
         </a>
       </div>
@@ -328,7 +326,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/last-train-home-audio-drama/" aria-label="Open Last Train Home — Scene One">
-          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/last-train-home.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/last-train-home.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Audio Drama">Audio Drama</span>
         </a>
       </div>
@@ -340,7 +338,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/give-your-story-a-voice-brand-spec/" aria-label="Open VOX — Give Your Story a Voice (Brand Spec)">
-          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/give-your-story-a-voice.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/give-your-story-a-voice.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Commercial">Commercial</span>
         </a>
       </div>
@@ -618,13 +616,14 @@
           <div class="search-wrap">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input class="search-input" id="post-search" type="search" placeholder="Search clips, characters, notes…" aria-label="Search posts" autocomplete="off">
+            <kbd class="search-kbd" aria-hidden="true">/</kbd>
           </div>
         </div>
         <div class="posts-grid" id="posts-grid"><!-- seo:posts-grid:start -->
 <article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/squid-game-kdrama-trailer-read/" aria-label="Open Squid Game — K-Drama Trailer Read">
-          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-squid-game.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-squid-game.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -636,7 +635,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/all-of-us-are-dead-kdrama-trailer-read/" aria-label="Open All of Us Are Dead — K-Drama Trailer Read">
-          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-all-of-us-are-dead.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-all-of-us-are-dead.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -648,7 +647,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/extraordinary-attorney-woo-kdrama-voice-study/" aria-label="Open Extraordinary Attorney Woo — K-Drama Voice Study">
-          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-attorney-woo.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-attorney-woo.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -660,7 +659,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/queen-of-tears-kdrama-promo/" aria-label="Open Queen of Tears — K-Drama Promo Read">
-          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-queen-of-tears.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-queen-of-tears.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -672,7 +671,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/crash-landing-on-you-kdrama-voice-study/" aria-label="Open Crash Landing on You — K-Drama Voice Study">
-          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/kdrama-crash-landing-on-you.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/kdrama-crash-landing-on-you.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -684,7 +683,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/descendants-of-the-sun-sinhala-dubbed/" aria-label="Open Descendants of the Sun (Sinhala Dubbed) — K-Drama Dub Study">
-          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/kdrama-descendants-of-the-sun.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/kdrama-descendants-of-the-sun.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -696,7 +695,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/neon-horizons-brand-anthem/" aria-label="Open Neon Horizons — Brand Anthem Spot">
-          <div class="cover cover-1 has-poster"><img class="cover-img" src="video/neon-horizons.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-1 has-poster"><img class="cover-img" src="video/neon-horizons.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Commercial">Commercial</span>
         </a>
       </div>
@@ -708,7 +707,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/crash-landing-on-you-sinhala-dubbed/" aria-label="Open Crash Landing on You (Sinhala Dubbed) — K-Drama Dub Study">
-          <div class="cover cover-1 has-poster"><img class="cover-img" src="video/kdrama-crash-landing-sinhala.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-1 has-poster"><img class="cover-img" src="video/kdrama-crash-landing-sinhala.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -720,7 +719,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/lovely-runner-kdrama-promo/" aria-label="Open Lovely Runner — K-Drama Promo Read">
-          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-lovely-runner.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-lovely-runner.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -732,7 +731,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/hometown-cha-cha-cha-kdrama-promo/" aria-label="Open Hometown Cha-Cha-Cha — K-Drama Promo Read">
-          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-hometown-cha-cha-cha.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-hometown-cha-cha-cha.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -744,7 +743,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/map-in-the-attic-character/" aria-label="Open The Map in the Attic — Character Read">
-          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/map-in-the-attic.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/map-in-the-attic.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Character">Character</span>
         </a>
       </div>
@@ -756,7 +755,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/the-quiet-hours-narration/" aria-label="Open The Quiet Hours — Audiobook Sample">
-          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/quiet-hours.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/quiet-hours.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Narration">Narration</span>
         </a>
       </div>
@@ -768,7 +767,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/last-train-home-audio-drama/" aria-label="Open Last Train Home — Scene One">
-          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/last-train-home.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-5 has-poster"><img class="cover-img" src="video/last-train-home.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Audio Drama">Audio Drama</span>
         </a>
       </div>
@@ -780,7 +779,7 @@
     </article><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/give-your-story-a-voice-brand-spec/" aria-label="Open VOX — Give Your Story a Voice (Brand Spec)">
-          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/give-your-story-a-voice.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/give-your-story-a-voice.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="Commercial">Commercial</span>
         </a>
       </div>

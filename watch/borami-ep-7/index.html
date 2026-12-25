@@ -34,9 +34,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" href="assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/pages.css">
@@ -90,7 +88,7 @@
             <span class="sep"></span><span id="meta-comments">0 comments</span>
           </div><div class="series-rail" aria-label="Series navigation">
         <a class="series-rail-main" href="/shows/borami/">
-          <span class="series-rail-poster"><img src="video/series/borami/01.jpg" alt="" loading="eager" decoding="async"></span>
+          <span class="series-rail-poster"><img src="video/series/borami/01.jpg" alt="" width="640" height="360" loading="eager" decoding="async"></span>
           <span class="series-rail-copy">
             <span class="series-rail-kicker">Korean drama · Sinhala dubbed</span>
             <strong class="series-rail-name">Borami</strong>
@@ -107,7 +105,7 @@
         <div id="post-player"><figure class="post-video post-video-yt" data-player-box="borami-ep-7">
         <div class="post-video-frame has-facade">
           <a class="post-video-facade" href="https://www.youtube.com/watch?v=kGS0lmuExZU" target="_blank" rel="noopener noreferrer" aria-label="Play Episode 7: Borami — Episode 7 (Sinhala Dubbed) — opens on YouTube">
-            <img src="video/series/borami/07.jpg" alt="" loading="eager" decoding="async" draggable="false">
+            <img src="video/series/borami/07.jpg" alt="" width="640" height="360" loading="eager" fetchpriority="high" decoding="async" draggable="false">
             <span class="post-video-facade-shade" aria-hidden="true"></span>
             <span class="post-video-cta">
               <span class="post-video-play"><span class="play-icon"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></span>
@@ -318,7 +316,7 @@
         <div class="posts-grid" id="related-grid"><article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/squid-game-kdrama-trailer-read/" aria-label="Open Squid Game — K-Drama Trailer Read">
-          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-squid-game.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-2 has-poster"><img class="cover-img" src="video/kdrama-squid-game.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -331,7 +329,7 @@
       <article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/all-of-us-are-dead-kdrama-trailer-read/" aria-label="Open All of Us Are Dead — K-Drama Trailer Read">
-          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-all-of-us-are-dead.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-3 has-poster"><img class="cover-img" src="video/kdrama-all-of-us-are-dead.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>
@@ -344,7 +342,7 @@
       <article class="card">
       <div class="card-media">
         <a class="card-cover-link" href="/watch/extraordinary-attorney-woo-kdrama-voice-study/" aria-label="Open Extraordinary Attorney Woo — K-Drama Voice Study">
-          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-attorney-woo.jpg" alt="" loading="lazy" decoding="async" draggable="false"></div>
+          <div class="cover cover-4 has-poster"><img class="cover-img" src="video/kdrama-attorney-woo.jpg" alt="" width="640" height="360" loading="lazy" decoding="async" draggable="false"></div>
           <span class="tag" data-cat="K-Drama">K-Drama</span>
         </a>
       </div>

@@ -526,7 +526,7 @@
       if (!matches.length) { suggestEl.hidden = true; return; }
       suggestEl.innerHTML = matches.map((p) => `
         <a class="suggest-item" href="post.html?slug=${esc(p.slug)}">
-          ${p.poster ? `<img src="${esc(p.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="suggest-glyph">${esc((p.glyph || "V").slice(0, 2))}</span>`}
+          ${p.poster ? `<img src="${esc(p.poster)}" alt="" width="64" height="36" loading="lazy" decoding="async">` : `<span class="suggest-glyph">${esc((p.glyph || "V").slice(0, 2))}</span>`}
           <span class="suggest-text"><strong>${esc(p.title)}</strong><small>${esc(p.category)} · ${esc(String(p.date || "").slice(0, 4))}${hasVideo(p) ? " · " + fmtTime(p.duration) : ""}</small></span>
         </a>`).join("");
       suggestEl.hidden = false;
@@ -591,8 +591,9 @@
     }
     function renderGrid() {
       const visible = all.filter(matches);
-      grid.innerHTML = visible.map((s) => A.seriesTileHTML(s)).join("");
+      grid.innerHTML = visible.map((s, i) => A.seriesTileHTML(s, i)).join("");
       if (emptyEl) emptyEl.hidden = visible.length > 0;
+      if (A.observeReveals) A.observeReveals(grid);
       if (pill) {
         pill.textContent = (state.seriesKind === "all" && !state.seriesQ)
           ? `${all.length} series`

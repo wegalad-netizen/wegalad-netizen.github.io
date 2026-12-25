@@ -130,11 +130,11 @@
       let html = "";
       if (full.length) {
         html += `<div class="series-group-head"><h3>Full Sinhala-dubbed series</h3><span>${full.length} ${full.length === 1 ? "series" : "series"} · complete episode runs</span></div>`;
-        html += `<div class="series-grid">${full.map((s) => seriesTileHTML(s)).join("")}</div>`;
+        html += `<div class="series-grid">${full.map((s, i) => seriesTileHTML(s, i)).join("")}</div>`;
       }
       if (cols.length) {
         html += `<div class="series-group-head"><h3>Trailers &amp; clip collections</h3><span>${cols.length} ${cols.length === 1 ? "collection" : "collections"} · official promos and dub studies</span></div>`;
-        html += `<div class="series-grid">${cols.map((s) => seriesTileHTML(s)).join("")}</div>`;
+        html += `<div class="series-grid">${cols.map((s, i) => seriesTileHTML(s, i)).join("")}</div>`;
       }
       resultsEl.innerHTML = html;
       if (emptyEl) emptyEl.hidden = matched.length > 0;
@@ -265,7 +265,7 @@
 
     view.innerHTML = `
       <section class="series-hub-hero" aria-labelledby="series-hub-title">
-        <div class="series-hub-backdrop" aria-hidden="true"><img src="${esc(series.poster)}" alt="" loading="eager" decoding="async"></div>
+        <div class="series-hub-backdrop" aria-hidden="true"><img src="${esc(series.poster)}" alt="" width="640" height="360" loading="eager" decoding="async"></div>
         <div class="container">
           <nav class="series-crumbs" aria-label="Breadcrumb">
             <a href="index.html">Home</a><span aria-hidden="true">/</span>
@@ -274,7 +274,7 @@
           </nav>
           <div class="series-hub-grid">
             <div class="series-hub-poster">
-              <img src="${esc(series.poster)}" alt="${esc(series.name)} episode poster" width="640" height="360" loading="eager" decoding="async">
+              <img src="${esc(series.poster)}" alt="${esc(series.name)} episode poster" width="640" height="360" loading="eager" fetchpriority="high" decoding="async">
               <span class="series-hub-badge">Sinhala Dubbed</span>
             </div>
             <div class="series-hub-copy">
@@ -322,7 +322,7 @@
             </div>
             <a class="btn btn-ghost btn-sm" href="series.html">All series ${ICON.arrowRight}</a>
           </div>
-          <div class="series-grid">${otherSeries.map((s) => seriesTileHTML(s)).join("")}</div>
+          <div class="series-grid">${otherSeries.map((s, i) => seriesTileHTML(s, i)).join("")}</div>
         </div>
       </section>` : ""}`;
     observeReveals(view);

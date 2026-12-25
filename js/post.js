@@ -242,7 +242,7 @@
     const seriesRail = series ? `
       <div class="series-rail" aria-label="Series navigation">
         <a class="series-rail-main" href="${seriesHubURL(series)}">
-          <span class="series-rail-poster"><img src="${esc(series.poster)}" alt="" loading="eager" decoding="async"></span>
+          <span class="series-rail-poster"><img src="${esc(series.poster)}" alt="" width="640" height="360" loading="eager" decoding="async"></span>
           <span class="series-rail-copy">
             <span class="series-rail-kicker">Korean drama · Sinhala dubbed</span>
             <strong class="series-rail-name">${esc(series.name)}</strong>
@@ -507,7 +507,7 @@
               : `<a class="ep-play" href="${href}" aria-label="Play ${esc(label)} of ${esc(series.name)}">${ICON.play}<span>${watched ? "Rewatch" : (partial ? "Resume" : "Play")}</span></a>`;
             return `<article class="ep-row${current ? " is-current" : ""}${watched ? " is-watched" : ""}">
               <a class="ep-main" href="${href}"${current ? ' aria-current="page"' : ""}>
-                <span class="ep-thumb">${e.poster ? `<img src="${esc(e.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="ep-glyph" aria-hidden="true">${esc(e.glyph || "V")}</span>`}</span>
+                <span class="ep-thumb">${e.poster ? `<img src="${esc(e.poster)}" alt="" width="640" height="360" loading="lazy" decoding="async">` : `<span class="ep-glyph" aria-hidden="true">${esc(e.glyph || "V")}</span>`}</span>
                 <span class="ep-text">
                   <strong>${esc(label)}</strong>
                   <small>${esc(series.name)} · ${fmtTime(e.duration)} · ${fmtDate(e.date)}</small>
@@ -521,7 +521,7 @@
           const kind = (e.credit && e.credit.label) || (isYouTube(e) ? "Official trailer" : "Video");
           return `<article class="ep-row${current ? " is-current" : ""}">
             <a class="ep-main" href="post.html?slug=${esc(e.slug)}"${current ? ' aria-current="page"' : ""}>
-              <span class="ep-thumb">${e.poster ? `<img src="${esc(e.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="ep-glyph" aria-hidden="true">${esc(e.glyph || "V")}</span>`}</span>
+              <span class="ep-thumb">${e.poster ? `<img src="${esc(e.poster)}" alt="" width="640" height="360" loading="lazy" decoding="async">` : `<span class="ep-glyph" aria-hidden="true">${esc(e.glyph || "V")}</span>`}</span>
               <span class="ep-text">
                 <strong>${esc(label)}</strong>
                 <small>${esc(e.title)}</small>

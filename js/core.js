@@ -1527,14 +1527,15 @@
     }).sort((a, b) => String(b.latest).localeCompare(String(a.latest)));
     return catalog.concat(collections);
   };
-  function seriesTileHTML(s) {
+  function seriesTileHTML(s, index = 0) {
     if (!s) return "";
+    const stagger = `style="--d:${Math.min(Math.max(index, 0), 9) * 55}ms"`;
     if (s.kind === "collection") {
       const first = s.episodes[0] || {};
       const count = s.episodes.length;
       const labels = [...new Set(s.episodes.map((e) => (e.credit && e.credit.label) || e.epLabel || "Video"))];
-      return `<a class="series-tile is-collection" href="post.html?slug=${esc(first.slug || "")}" aria-label="Open ${esc(s.name)} trailer collection">
-        <span class="series-tile-media">${first.poster ? `<img src="${esc(first.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="series-tile-glyph" aria-hidden="true">${esc(first.glyph || "V")}</span>`}<span class="series-tile-count">${count} ${count === 1 ? "video" : "videos"}</span></span>
+      return `<a class="series-tile is-collection reveal" ${stagger} href="post.html?slug=${esc(first.slug || "")}" aria-label="Open ${esc(s.name)} trailer collection">
+        <span class="series-tile-media">${first.poster ? `<img src="${esc(first.poster)}" alt="" width="640" height="360" loading="lazy" decoding="async">` : `<span class="series-tile-glyph" aria-hidden="true">${esc(first.glyph || "V")}</span>`}<span class="series-tile-count">${count} ${count === 1 ? "video" : "videos"}</span></span>
         <span class="series-tile-body">
           <strong>${esc(s.name)}</strong>
           <small>Trailers &amp; clips · ${esc(labels.join(" + "))}</small>
@@ -1547,9 +1548,9 @@
     let state = "Start " + ((s.episodes[0] && s.episodes[0].epLabel) || "Episode 1");
     if (info.last) state = info.next ? ("Continue " + (info.next.epLabel || "next episode")) : "All episodes watched";
     const metaBits = [s.channel, s.format || "Korean drama", s.year || ""].filter(Boolean);
-    return `<a class="series-tile is-full" href="${esc(s.hubUrl || seriesHubURL(s.slug))}" aria-label="Open ${esc(s.name)} episode guide">
+    return `<a class="series-tile is-full reveal" ${stagger} href="${esc(s.hubUrl || seriesHubURL(s.slug))}" aria-label="Open ${esc(s.name)} episode guide">
       <span class="series-tile-media">
-        ${s.poster ? `<img src="${esc(s.poster)}" alt="" loading="lazy" decoding="async">` : `<span class="series-tile-glyph" aria-hidden="true">${esc((s.episodes[0] && s.episodes[0].glyph) || "V")}</span>`}
+        ${s.poster ? `<img src="${esc(s.poster)}" alt="" width="640" height="360" loading="lazy" decoding="async">` : `<span class="series-tile-glyph" aria-hidden="true">${esc((s.episodes[0] && s.episodes[0].glyph) || "V")}</span>`}
         <span class="series-tile-count">${info.total} ${info.total === 1 ? "episode" : "episodes"}</span>
         <span class="series-tile-dub">Sinhala Dubbed</span>
         ${pct > 0 ? `<span class="series-tile-progress" aria-hidden="true"><i style="width:${Math.min(100, pct)}%"></i></span>` : ""}
@@ -1825,7 +1826,7 @@
   /* ---------------- UI builders ---------------- */
   function coverHTML(post, eager = false) {
     if (hasVideo(post) && post.poster) {
-      return `<div class="cover ${esc(post.cover || "cover-1")} has-poster"><img class="cover-img" src="${esc(post.poster)}" alt="" loading="${eager ? "eager" : "lazy"}" decoding="async" draggable="false"></div>`;
+      return `<div class="cover ${esc(post.cover || "cover-1")} has-poster"><img class="cover-img" src="${esc(post.poster)}" alt="" width="640" height="360" loading="${eager ? "eager" : "lazy"}"${eager ? ' fetchpriority="high"' : ""} decoding="async" draggable="false"></div>`;
     }
     return `<div class="cover ${esc(post.cover || "cover-1")}"><span class="orb"></span><span class="orb two"></span><span class="glyph">${esc(post.glyph || "")}</span></div>`;
   }
@@ -1852,7 +1853,7 @@
       return `<figure class="post-video post-video-yt reveal" data-player-box="${slug}">
         <div class="post-video-frame has-facade">
           <button class="post-video-facade" type="button" data-play="${slug}" aria-label="${esc(playLabel)}: ${esc(post.title)}">
-            <img src="${esc(post.poster || "")}" alt="" loading="eager" decoding="async" draggable="false">
+            <img src="${esc(post.poster || "")}" alt="" width="640" height="360" loading="eager" fetchpriority="high" decoding="async" draggable="false">
             <span class="post-video-facade-shade" aria-hidden="true"></span>
             <span class="post-video-cta">
               <span class="post-video-play"><span class="play-icon">${ICON.play}</span></span>

@@ -1,10 +1,21 @@
-/* VOX motion polish: short, compositor-friendly transitions with reduced-motion support. */
+/* VOX motion polish: compositor-friendly entrances, hover feedback and reduced-motion support. */
 :root {
   --motion-ease: cubic-bezier(0.22, 0.75, 0.25, 1);
   --motion-spring: cubic-bezier(0.2, 1.25, 0.35, 1);
+  --motion-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .card-media { will-change: auto; }
+
+/* ---------------- header & navigation ---------------- */
+.site-header .nav {
+  animation: headerIn 560ms var(--motion-out) both;
+}
+
+@keyframes headerIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}
 
 .nav-links {
   transition: opacity 240ms var(--motion-ease), transform 320ms var(--motion-ease);
@@ -17,13 +28,63 @@
 .btn,
 .icon-btn,
 .chip,
-.pill-link {
+.pill-link,
+.bb-arrow,
+.row-arrow,
+.bm-btn {
   transition-timing-function: var(--motion-ease);
 }
 .nav-toggle .bars,
 .nav-toggle .bars::before,
 .nav-toggle .bars::after {
   transition-duration: 280ms;
+}
+
+.brand-logo {
+  transition: transform 360ms var(--motion-spring), opacity 300ms ease;
+}
+.brand-tag {
+  transition: transform 300ms var(--motion-ease), color 300ms ease;
+}
+.nav-links a.nav-icon svg {
+  transition: transform 300ms var(--motion-spring);
+}
+.btn > svg {
+  transition: transform 280ms var(--motion-out);
+}
+.bb-play .play-icon,
+.card-play .play-icon {
+  transition: transform 320ms var(--motion-spring);
+}
+.bb-play .play-icon {
+  display: inline-grid;
+}
+
+@media (min-width: 881px) {
+  .nav-links a:not(.nav-cta):not(.nav-icon) {
+    position: relative;
+  }
+  .nav-links a:not(.nav-cta):not(.nav-icon)::after {
+    content: "";
+    position: absolute;
+    left: 13px;
+    right: 13px;
+    bottom: 4px;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--accent-2);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 280ms var(--motion-out);
+    pointer-events: none;
+  }
+  .nav-links a:not(.nav-cta):not(.nav-icon):hover::after,
+  .nav-links a:not(.nav-cta):not(.nav-icon).active::after {
+    transform: scaleX(1);
+  }
+  .nav-links a.active {
+    box-shadow: none;
+  }
 }
 
 @media (max-width: 880px) {
@@ -49,6 +110,7 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* ---------------- press feedback ---------------- */
 .btn:active:not(:disabled),
 .icon-btn:active:not(:disabled),
 .nav-toggle:active:not(:disabled),
@@ -57,32 +119,269 @@
   transition-duration: 100ms;
 }
 
-.reveal.in {
-  animation-duration: 680ms;
-  animation-timing-function: var(--motion-ease);
+.bm-btn:active:not(:disabled) {
+  transform: scale(0.9);
+  transition-duration: 100ms;
 }
 
-/* Keep hover motion for devices with a real hover pointer. */
+.series-tile:active {
+  transform: translateY(-1px) scale(0.992);
+  transition-duration: 100ms;
+}
+
+.newsletter-form button:active {
+  transform: translateY(0) scale(0.97);
+}
+
+/* ---------------- scroll reveal & section accents ---------------- */
+.reveal.in {
+  animation-duration: 720ms;
+  animation-timing-function: var(--motion-out);
+}
+
+.section-head.reveal .kicker {
+  display: inline-flex;
+  align-items: center;
+}
+.section-head.reveal .kicker::after {
+  content: "";
+  width: 0;
+  height: 2px;
+  margin-left: 10px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent-2), rgba(249, 190, 3, 0));
+  transition: width 620ms var(--motion-out) 160ms;
+}
+.section-head.reveal.in .kicker::after {
+  width: 46px;
+}
+
+/* ---------------- billboard ---------------- */
+.billboard-dot {
+  transition: width 320ms var(--motion-out);
+}
+.bb-arrow {
+  transition: background 220ms ease, border-color 220ms ease, color 220ms ease, transform 320ms var(--motion-spring);
+}
+.billboard-slide.active > * {
+  animation-timing-function: var(--motion-out);
+}
+
+/* ---------------- media cards & series tiles ---------------- */
+.card-title a {
+  transition: color 240ms var(--motion-ease);
+}
+.card:hover .card-title a,
+.card:focus-within .card-title a {
+  color: var(--accent-3);
+}
+
+.read-more svg {
+  transition: transform 300ms var(--motion-spring);
+}
+.card:hover .read-more svg,
+.card:focus-within .read-more svg {
+  transform: translateX(4px);
+}
+
+/* Subtle light sweep across covers on hover. */
+.card-media,
+.featured-cover-wrap {
+  isolation: isolate;
+}
+.card-media::after,
+.featured-cover-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(108deg, transparent 36%, rgba(255, 255, 255, 0.16) 48%, transparent 60%);
+  transform: translateX(-115%);
+  opacity: 0;
+  transition: transform 900ms var(--motion-out), opacity 240ms ease;
+}
+
+.play-btn::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 1px solid rgba(249, 190, 3, 0.45);
+  opacity: 0;
+  transform: scale(0.86);
+  transition: opacity 240ms ease, transform 380ms var(--motion-out);
+  pointer-events: none;
+}
+
+.series-tile {
+  transition: transform 320ms var(--motion-out), border-color 300ms ease, box-shadow 360ms ease;
+}
+.series-tile:hover {
+  transform: translateY(-5px);
+}
+.series-tile-media img {
+  transition: transform 650ms var(--motion-out);
+}
+.series-tile:hover .series-tile-media img {
+  transform: scale(1.06);
+}
+.series-tile-cta svg {
+  transition: transform 300ms var(--motion-spring);
+}
+.series-tile:hover .series-tile-cta svg {
+  transform: translateX(4px);
+}
+
+.wall-quote-mark {
+  transition: transform 380ms var(--motion-spring), color 300ms ease;
+}
+.wall-card:hover .wall-quote-mark {
+  transform: translateY(-2px) scale(1.1);
+}
+
+/* ---------------- post page ---------------- */
+.reading-progress {
+  background: linear-gradient(90deg, var(--accent), var(--accent-2) 55%, var(--accent-3));
+  box-shadow: 0 0 16px rgba(249, 190, 3, 0.4);
+}
+.back-link svg {
+  transition: transform 280ms var(--motion-out);
+}
+.back-link:hover svg {
+  transform: translateX(-3px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-page="post"] .post-hero .container > *,
+  body[data-page="post"] .post-layout > * {
+    animation: pageRise 680ms var(--motion-out) both;
+  }
+  body[data-page="post"] .post-hero .container > :nth-child(2) { animation-delay: 70ms; }
+  body[data-page="post"] .post-hero .container > :nth-child(3) { animation-delay: 130ms; }
+  body[data-page="post"] .post-hero .container > :nth-child(4) { animation-delay: 190ms; }
+  body[data-page="post"] .post-layout > .post-sidebar { animation-delay: 120ms; }
+}
+
+@keyframes pageRise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------------- search suggestions ---------------- */
+.search-suggest:not([hidden]) {
+  animation: suggestIn 220ms var(--motion-out) both;
+}
+@keyframes suggestIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.suggest-item img {
+  transition: transform 300ms var(--motion-out);
+}
+
+/* ---------------- back to top ---------------- */
+.back-to-top {
+  transition: opacity 250ms ease, transform 340ms var(--motion-out), visibility 250ms ease, background 200ms ease, color 200ms ease, border-color 200ms ease, box-shadow 300ms ease;
+}
+.back-to-top.show:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 34px -14px rgba(0, 0, 0, 0.95), 0 0 0 4px rgba(249, 190, 3, 0.14);
+}
+
+/* ---------------- hover-capable pointer devices ---------------- */
 @media (hover: hover) and (pointer: fine) {
   .card-media { will-change: auto; }
   .card:hover .card-media,
   .card:focus-within .card-media { will-change: transform; }
+
+  .brand:hover .brand-logo {
+    transform: scale(1.04) rotate(-1.2deg);
+    opacity: 1;
+  }
+  .brand:hover .brand-tag {
+    transform: translateY(-1px);
+  }
+  .nav-links a.nav-icon:hover svg {
+    transform: scale(1.12);
+  }
+  .btn:hover > svg:last-child {
+    transform: translateX(3px);
+  }
+  .play-btn:hover::before {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .bb-play:hover .play-icon,
+  .card:hover .card-play .play-icon {
+    transform: scale(1.1);
+  }
+  .card:hover .card-media::after,
+  .card:focus-within .card-media::after,
+  .featured-card:hover .featured-cover-wrap::after {
+    transform: translateX(115%);
+    opacity: 1;
+  }
+  .suggest-item:hover img {
+    transform: scale(1.05);
+  }
 }
 
+/* Keep touch devices calm: no stuck hover lifts after a tap. */
 @media (hover: none), (pointer: coarse) {
   .card:hover .card-media,
   .card:hover .cover,
-  .card:hover .cover .glyph {
+  .card:hover .cover .glyph,
+  .series-tile:hover,
+  .series-tile:hover .series-tile-media img,
+  .wall-card:hover .wall-quote-mark,
+  .brand:hover .brand-logo {
     transform: none;
   }
   .card:hover .card-media { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+  .series-tile:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .nav-links.open > li { animation: none; }
+
+  .site-header .nav,
+  .nav-links.open > li,
+  .search-suggest:not([hidden]),
+  body[data-page="post"] .post-hero .container > *,
+  body[data-page="post"] .post-layout > * {
+    animation: none;
+  }
+
   .btn:active:not(:disabled),
   .icon-btn:active:not(:disabled),
   .nav-toggle:active:not(:disabled),
-  .chip:active:not(:disabled) { transform: none; }
+  .chip:active:not(:disabled),
+  .bm-btn:active:not(:disabled),
+  .series-tile:active {
+    transform: none;
+  }
+
+  .card-media::after,
+  .featured-cover-wrap::after,
+  .play-btn::before {
+    display: none;
+  }
+
+  .back-to-top.show:hover,
+  .brand:hover .brand-logo,
+  .btn:hover > svg:last-child,
+  .series-tile:hover,
+  .series-tile:hover .series-tile-media img,
+  .series-tile-cta svg,
+  .wall-card:hover .wall-quote-mark,
+  .back-link:hover svg,
+  .card:hover .card-title a {
+    transform: none;
+  }
+
+  .section-head.reveal .kicker::after {
+    width: 46px;
+    transition: none;
+  }
 }

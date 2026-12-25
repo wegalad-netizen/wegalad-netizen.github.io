@@ -433,9 +433,9 @@ function seriesDirectorySEO() {
 }
 
 /* ---------------- static markup helpers ---------------- */
-function coverHTML(post) {
+function coverHTML(post, eager = false) {
   if (hasVideo(post) && post.poster) {
-    return `<div class="cover ${esc(post.cover || "cover-1")} has-poster"><img class="cover-img" src="${esc(post.poster)}" alt="" loading="lazy" decoding="async" draggable="false"></div>`;
+    return `<div class="cover ${esc(post.cover || "cover-1")} has-poster"><img class="cover-img" src="${esc(post.poster)}" alt="" width="640" height="360" loading="${eager ? "eager" : "lazy"}"${eager ? ' fetchpriority="high"' : ""} decoding="async" draggable="false"></div>`;
   }
   return `<div class="cover ${esc(post.cover || "cover-1")}"><span class="orb"></span><span class="orb two"></span><span class="glyph">${esc(post.glyph || "")}</span></div>`;
 }
@@ -513,7 +513,7 @@ function staticVideoEmbed(post) {
     return `<figure class="post-video post-video-yt" data-player-box="${slug}">
         <div class="post-video-frame has-facade">
           <a class="post-video-facade" href="${esc(ytURL)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(playLabel)}: ${esc(post.title)} — opens on YouTube">
-            <img src="${esc(post.poster || "")}" alt="" loading="eager" decoding="async" draggable="false">
+            <img src="${esc(post.poster || "")}" alt="" width="640" height="360" loading="eager" fetchpriority="high" decoding="async" draggable="false">
             <span class="post-video-facade-shade" aria-hidden="true"></span>
             <span class="post-video-cta">
               <span class="post-video-play"><span class="play-icon">${ICON.play}</span></span>
@@ -563,7 +563,7 @@ function postHeadHTML(post) {
     const label = post.epLabel || "Episode";
     rail = `<div class="series-rail" aria-label="Series navigation">
         <a class="series-rail-main" href="${seriesPath(series)}">
-          <span class="series-rail-poster"><img src="${esc(series.poster)}" alt="" loading="eager" decoding="async"></span>
+          <span class="series-rail-poster"><img src="${esc(series.poster)}" alt="" width="640" height="360" loading="eager" decoding="async"></span>
           <span class="series-rail-copy">
             <span class="series-rail-kicker">Korean drama · Sinhala dubbed</span>
             <strong class="series-rail-name">${esc(series.name)}</strong>
@@ -769,7 +769,7 @@ function seriesHubBodyHTML(series) {
   }
   const others = allSeries().filter((s) => s.kind === "full" && s.slug !== series.slug).slice(0, 4);
   return `<section class="series-hub-hero" aria-labelledby="series-hub-title">
-        <div class="series-hub-backdrop" aria-hidden="true"><img src="${esc(series.poster)}" alt="" loading="eager" decoding="async"></div>
+        <div class="series-hub-backdrop" aria-hidden="true"><img src="${esc(series.poster)}" alt="" width="640" height="360" loading="eager" decoding="async"></div>
         <div class="container">
           <nav class="series-crumbs" aria-label="Breadcrumb">
             <a href="/">Home</a><span aria-hidden="true">/</span>
@@ -778,7 +778,7 @@ function seriesHubBodyHTML(series) {
           </nav>
           <div class="series-hub-grid">
             <div class="series-hub-poster">
-              <img src="${esc(series.poster)}" alt="${esc(series.name)} episode poster" width="640" height="360" loading="eager" decoding="async">
+              <img src="${esc(series.poster)}" alt="${esc(series.name)} episode poster" width="640" height="360" loading="eager" fetchpriority="high" decoding="async">
               <span class="series-hub-badge">Sinhala Dubbed</span>
             </div>
             <div class="series-hub-copy">
@@ -879,7 +879,7 @@ function renderSeriesHubPage(series) {
 
 /* ---------------- home + series directory static fallbacks ---------------- */
 function homeBillboard(post) {
-  const bg = `<div class="bb-bg active" data-bb-bg="0" aria-hidden="true">${coverHTML(post)}</div>`;
+  const bg = `<div class="bb-bg active" data-bb-bg="0" aria-hidden="true">${coverHTML(post, true)}</div>`;
   const isYT = isYouTube(post);
   const playLabel = isYT ? "Play trailer" : "Play";
   const meta = hasVideo(post)
@@ -989,20 +989,22 @@ function build404() {
   <title>Page not found — Vox Website | VOX Voice-Over Team</title>
   <meta name="description" content="That page could not be found on the Vox website. Browse VOX voice-over videos, Sinhala-dubbed Korean dramas, series guides, and hire VOX.">
   <meta name="robots" content="noindex, follow">
+  <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/pages.css">
   <link rel="stylesheet" href="/css/plex-base.css">
+  <link rel="stylesheet" href="/css/motion.css">
 </head>
 <body data-page="not-found">
   <main id="main">
     <section class="page-hero">
       <div class="container">
-        <p class="eyebrow"><span class="dot"></span> 404 · Page not found</p>
-        <h1>We couldn’t find that page.</h1>
-        <p>The link may have moved. Head back to the Vox website home, browse the Sinhala-dubbed K-Drama series guide, or send VOX a project brief.</p>
-        <div class="hero-actions">
+        <p class="eyebrow hero-anim" style="--ad:0ms"><span class="dot"></span> 404 · Page not found</p>
+        <h1 class="hero-anim" style="--ad:80ms">We couldn’t find that page.</h1>
+        <p class="hero-anim" style="--ad:160ms">The link may have moved. Head back to the Vox website home, browse the Sinhala-dubbed K-Drama series guide, or send VOX a project brief.</p>
+        <div class="hero-actions hero-anim" style="--ad:240ms">
           <a class="btn btn-primary btn-lg" href="/">Vox website home</a>
           <a class="btn btn-ghost btn-lg" href="/series">Browse series</a>
           <a class="btn btn-ghost btn-lg" href="/hire">Hire VOX</a>
