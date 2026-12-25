@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "package": "dev.vox.owner",
+  "versionCode": 2,
+  "versionName": "1.1",
+  "minVersionCode": 1,
+  "path": "VOX-Owner-2.apk",
+  "size": 186286,
+  "sha256": "c6e9275c888c8f6eb64f62f46e99e310cdeee1f8474a1433a9c9082892a9b325",
+  "notes": "Adds automatic update checks, verified APK downloads and one-tap installation.",
+  "publishedAt": "2026-12-25T02:03:12Z"
+}

@@ -132,6 +132,8 @@ Two release APKs in `vox-apps/dist/` open Studio in Chrome as Trusted Web Activi
 
 Chrome verifies the apps against `https://voxwebsite.pages.dev/.well-known/assetlinks.json`, which the Worker serves from the `ASSETLINKS` list in `_worker.js` using the signing-certificate SHA-256 fingerprints from `vox-apps/keys/`. If the app signing keys are regenerated, the fingerprints and asset links must be updated and the site redeployed. Full install, role rules and rebuild notes are in `vox-apps/README.md`. The media APIs and app verification require the Cloudflare Pages deployment; the GitHub Pages mirror does not run the Worker.
 
+**App auto-updates:** both apps check `https://wegalad-netizen.github.io/updates/owner.json` or `admin.json` before opening Studio. The feed and its versioned APKs live in `updates/` in this repo, so a push publishes the update through GitHub Pages without depending on the media server tunnel. The app checks the APK's exact byte count and SHA-256 from the manifest, then hands it to Android's package installer, which always asks for confirmation and requires allowing installs from the app once. The updater arrives in version 1.1 (versionCode 2); version 1.0 apps must be replaced manually once. Publish later releases with `vox-apps/publish-update.sh` (builds, stages `updates/`, commits and pushes). The Cloudflare Pages deployment also serves `/updates/` as a static mirror when the site is deployed.
+
 ## Site name, home entry & install
 
 - The home page is `index.html` (the site root `/` serves it). Visitors always land on the public home page; nothing opens a login screen on first load.
@@ -179,7 +181,7 @@ git add -A && git commit -m "Update site" && git push
 
 GitHub Pages redeploys automatically within a minute. If you fork or rename the repo, enable **Settings → Pages → Source: Deploy from a branch → main / (root)**.
 
-The Media tab, `/media/<id>` playback, media APIs and `/.well-known/assetlinks.json` are served by the Cloudflare Worker. Deploy to Cloudflare Pages and set the Worker variables/secrets for those features; the GitHub Pages mirror is static and does not include them. After changing Worker variables, create a new Cloudflare Pages deployment so the values take effect.
+The Media tab, `/media/<id>` playback, media APIs and `/.well-known/assetlinks.json` are served by the Cloudflare Worker. Deploy to Cloudflare Pages and set the Worker variables/secrets for those features; the GitHub Pages mirror is static and does not include them. After changing Worker variables, create a new Cloudflare Pages deployment so the values take effect. App auto-update files under `updates/` are plain static files served by both hosts; the apps read them from the GitHub Pages mirror so publishing an update only needs a git push.
 
 After deploying, add both origins (`https://voxwebsite.pages.dev` and `https://wegalad-netizen.github.io`) to **Authorized JavaScript origins** for your Google OAuth client ID so real Google sign-in works on the live site.
 
@@ -203,6 +205,9 @@ vox-website/
 ├── index.html · post.html · hire.html · about.html · studio.html
 ├── _worker.js                    Cloudflare Worker: verified Google roles, granular admin permissions, D1 posts/drafts/scheduling/trash, settings/curation/profile, comments + moderation, analytics events, activity log, backup/restore, media library API + range streaming proxy, assetlinks.json, local video byte ranges, CSP/security headers
 ├── schema.sql                    D1 schema: admins (permissions/suspended), site_owners, posts (status/scheduled/deleted), settings, events, comments, activity_log
+├── updates/
+│   ├── owner.json · admin.json   VOX Owner / VOX Admin auto-update manifests (versions, sizes, SHA-256, notes)
+│   └── VOX-Owner-<code>.apk · VOX-Admin-<code>.apk  signed update APKs staged by vox-apps/publish-update.sh
 ├── manifest.webmanifest  web app name "VOX" + icons for Add to Home Screen / install
 ├── css/
 │   ├── motion.css       touch-aware menu, button and reveal animations
@@ -295,7 +300,7 @@ The magnifier in the header jumps to the browse section and focuses the search b
 - **Social links:** placeholder URLs in `js/config.js`
 - **Owner access:** verified Google sign-in and Worker role checks; owner identity comes only from the Cloudflare secret `OWNER_EMAIL` and D1-appointed owners. No public passphrase hash or owner email is stored in the repo.
 - **Google sign-in:** `google.clientId` in `js/config.js` holds the live OAuth Web client ID, so real Google accounts are used for commenting and studio access (make sure `https://voxwebsite.pages.dev` and `https://wegalad-netizen.github.io` are listed under Authorized JavaScript origins in Google Cloud Console); see “Set up Google sign-in”
-- **Media server & apps:** run `../vox-media-server` and set Worker variables `MEDIA_ORIGIN` + `MEDIA_KEY`; signed APKs live in `../vox-apps/dist/`. The current quick-tunnel origin is temporary; update `MEDIA_ORIGIN` and redeploy if it changes.
+- **Media server & apps:** run `../vox-media-server` and set Worker variables `MEDIA_ORIGIN` + `MEDIA_KEY`; signed APKs live in `../vox-apps/dist/` and staged auto-update files in `updates/`. The current quick-tunnel origin is temporary; update `MEDIA_ORIGIN` and redeploy if it changes. New app releases are published with `../vox-apps/publish-update.sh`.
 - **Comments:** seed comments in `js/posts.js` are sample community feedback; new comments require Google sign-in and are stored in D1 when the Worker is deployed (with owner/admin badges and moderation), alongside browser-local fallback storage on static-only previews
 - **Videos:** five Mixkit stock clips (silent B-roll) in `video/`, official K-Drama YouTube trailers and 13 full Sinhala-dubbed Korean drama series (third-party promo/dubbed footage; no footage hosted locally)
 - **Stats:** `120+` projects, `45+` characters, `6 yrs` on the home page (also `data-count` attributes)

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "package": "dev.vox.admin",
+  "versionCode": 2,
+  "versionName": "1.1",
+  "minVersionCode": 1,
+  "path": "VOX-Admin-2.apk",
+  "size": 182190,
+  "sha256": "b19a50a649802680d4dae673897f670f9686d1736364409c3f32320d0e538d69",
+  "notes": "Adds automatic update checks, verified APK downloads and one-tap installation.",
+  "publishedAt": "2026-12-25T02:03:12Z"
+}
