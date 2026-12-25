@@ -1059,7 +1059,7 @@
         slug, name, altName, origin: String(raw.origin || "Korean"), format: String(raw.format || "Korean drama"),
         year: String(raw.year || ""), network: String(raw.network || ""), channel, channelUrl, blurb, added, order: si,
         poster: /^[a-z0-9_./-]+\.(jpe?g|png|webp|avif)$/i.test(String(raw.poster || "")) ? String(raw.poster) : `video/series/${slug}/01.jpg`,
-        episodes: [], episodeCount: 0, totalDuration: 0, seasons: [],
+        episodes: [], episodeCount: total, totalDuration: 0, seasons: [],
       };
       const posts = [];
       rawEps.forEach((e, i) => {
@@ -1171,6 +1171,316 @@
     if (p) return `P${p[1]}`;
     const n = Number(post.epNumber) || Number(post.epOrder) || 0;
     return n > 0 ? `E${n}` : String(post.epLabel || "Episode");
+  }
+
+  /* ============================================================
+     SEO helpers: canonical URLs, social metadata and structured data.
+     Built-in posts and series also have pre-rendered static pages
+     (/watch/<slug>/, /notes/<slug>/, /shows/<slug>/) that act as the
+     canonical URLs; ?slug= URLs update their metadata to match.
+     ============================================================ */
+  const SITE_BRAND = "VOX Voice-Over Team";
+  const SITE_LOGO = "/assets/icon-512.png";
+  const DEFAULT_OG_IMAGE = "/video/neon-horizons.jpg";
+
+  function absoluteSiteURL(path) {
+    const raw = String(path || "/");
+    try { return new URL(raw, location.origin + "/").href; } catch (e) { return raw; }
+  }
+  function staticPostPath(post) {
+    if (!post) return "/series";
+    const root = hasVideo(post) ? "/watch/" : "/notes/";
+    return root + encodeURIComponent(String(post.slug || "")) + "/";
+  }
+  function staticSeriesPath(seriesOrSlug) {
+    const slug = typeof seriesOrSlug === "string" ? seriesOrSlug : (seriesOrSlug && seriesOrSlug.slug) || "";
+    return "/shows/" + encodeURIComponent(slug) + "/";
+  }
+  function canonicalPostPath(post) {
+    if (!post) return "/series";
+    return post.custom ? "/post?slug=" + encodeURIComponent(post.slug) : staticPostPath(post);
+  }
+  function canonicalSeriesPath(series) {
+    return series && series.slug ? staticSeriesPath(series) : "/series";
+  }
+  function isoDuration(sec) {
+    let total = Math.max(0, Math.round(Number(sec) || 0));
+    if (!total) return "";
+    const h = Math.floor(total / 3600); total -= h * 3600;
+    const m = Math.floor(total / 60); const s = total - m * 60;
+    return "PT" + (h ? h + "H" : "") + (m ? m + "M" : "") + (s || (!h && !m) ? s + "S" : "");
+  }
+  function breadcrumbJSON(items) {
+    const last = items && items.length ? items[items.length - 1] : null;
+    return {
+      "@type": "BreadcrumbList",
+      "@id": absoluteSiteURL((last && last.path) || "/") + "#breadcrumb",
+      itemListElement: (items || []).map((it, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: it.name,
+        item: absoluteSiteURL(it.path),
+      })),
+    };
+  }
+  function orgRef() {
+    return { "@type": "Organization", "@id": absoluteSiteURL("/#organization"), name: SITE_BRAND, url: absoluteSiteURL("/"), logo: { "@type": "ImageObject", url: absoluteSiteURL(SITE_LOGO) } };
+  }
+  function videoObject(post, canonicalURL) {
+    const image = absoluteSiteURL(post.poster || DEFAULT_OG_IMAGE);
+    const obj = {
+      "@type": "VideoObject",
+      "@id": canonicalURL + "#video",
+      name: post.title,
+      description: post.excerpt,
+      thumbnailUrl: [image],
+      uploadDate: post.date || undefined,
+      duration: isoDuration(post.duration) || undefined,
+      url: canonicalURL,
+      publisher: { "@id": absoluteSiteURL("/#organization") },
+    };
+    if (post.youtube) obj.embedUrl = "https://www.youtube-nocookie.com/embed/" + post.youtube;
+    else if (post.video) obj.contentUrl = absoluteSiteURL(post.video);
+    Object.keys(obj).forEach((k) => { if (obj[k] === undefined) delete obj[k]; });
+    return obj;
+  }
+  function buildPostJsonLd(post, canonicalPath) {
+    const canonical = absoluteSiteURL(canonicalPath || canonicalPostPath(post));
+    const graph = [];
+    if (isEpisode(post)) {
+      const series = (post.seriesSlug && seriesBySlug(post.seriesSlug)) || null;
+      const seriesURL = series ? absoluteSiteURL(staticSeriesPath(series)) : absoluteSiteURL("/series");
+      graph.push({
+        "@type": "TVSeries",
+        "@id": seriesURL + "#series",
+        name: series ? series.name : (post.series || SITE_BRAND),
+        url: seriesURL,
+      });
+      const ep = {
+        "@type": "TVEpisode",
+        "@id": canonical + "#episode",
+        name: post.title,
+        description: post.excerpt,
+        url: canonical,
+        image: absoluteSiteURL(post.poster || DEFAULT_OG_IMAGE),
+        episodeNumber: Number(post.epNumber) || Number(post.epOrder) || undefined,
+        partOfSeries: { "@id": seriesURL + "#series" },
+        datePublished: post.date || undefined,
+        duration: isoDuration(post.duration) || undefined,
+        video: videoObject(post, canonical),
+      };
+      Object.keys(ep).forEach((k) => { if (ep[k] === undefined) delete ep[k]; });
+      graph.push(ep);
+      graph.push(breadcrumbJSON([
+        { name: "Home", path: "/" },
+        { name: "Series", path: "/series" },
+        ...(series ? [{ name: series.name, path: staticSeriesPath(series) }] : []),
+        { name: post.title, path: canonicalPath || canonicalPostPath(post) },
+      ]));
+    } else if (hasVideo(post)) {
+      graph.push(videoObject(post, canonical));
+      graph.push(breadcrumbJSON([
+        { name: "Home", path: "/" },
+        { name: "Videos", path: "/#videos" },
+        { name: post.title, path: canonicalPath || canonicalPostPath(post) },
+      ]));
+    } else {
+      graph.push({
+        "@type": "Article",
+        "@id": canonical + "#article",
+        headline: post.title,
+        description: post.excerpt,
+        url: canonical,
+        image: absoluteSiteURL(post.poster || DEFAULT_OG_IMAGE),
+        datePublished: post.date || undefined,
+        dateModified: post.date || undefined,
+        author: { "@type": "Organization", name: SITE_BRAND, url: absoluteSiteURL("/about") },
+        publisher: orgRef(),
+        mainEntityOfPage: canonical,
+      });
+      graph.push(breadcrumbJSON([
+        { name: "Home", path: "/" },
+        { name: "Booth notes", path: "/#videos" },
+        { name: post.title, path: canonicalPath || canonicalPostPath(post) },
+      ]));
+    }
+    return { "@context": "https://schema.org", "@graph": graph };
+  }
+  function buildSeriesJsonLd(series, canonicalPath) {
+    const path = canonicalPath || canonicalSeriesPath(series);
+    const canonical = absoluteSiteURL(path);
+    const eps = (series && series.episodes) || [];
+    const obj = {
+      "@type": "TVSeries",
+      "@id": canonical + "#series",
+      name: series.name,
+      alternateName: series.altName || undefined,
+      description: series.blurb || ("Complete Sinhala-dubbed episodes of " + series.name + " on VOX."),
+      url: canonical,
+      image: absoluteSiteURL(series.poster || DEFAULT_OG_IMAGE),
+      numberOfEpisodes: eps.length || undefined,
+      inLanguage: ["en", "si"],
+      genre: series.format || "Korean drama",
+      publisher: { "@id": absoluteSiteURL("/#organization") },
+      episode: eps.map((ep) => {
+        const item = {
+          "@type": "TVEpisode",
+          name: ep.title,
+          url: absoluteSiteURL(staticPostPath(ep)),
+          image: absoluteSiteURL(ep.poster || DEFAULT_OG_IMAGE),
+          episodeNumber: Number(ep.epNumber) || Number(ep.epOrder) || undefined,
+          datePublished: ep.date || undefined,
+          duration: isoDuration(ep.duration) || undefined,
+        };
+        Object.keys(item).forEach((k) => { if (item[k] === undefined) delete item[k]; });
+        return item;
+      }),
+    };
+    Object.keys(obj).forEach((k) => { if (obj[k] === undefined) delete obj[k]; });
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        obj,
+        breadcrumbJSON([
+          { name: "Home", path: "/" },
+          { name: "Series", path: "/series" },
+          { name: series.name, path },
+        ]),
+      ],
+    };
+  }
+  function buildSeriesDirectoryJsonLd(seriesList, canonicalPath = "/series") {
+    const canonical = absoluteSiteURL(canonicalPath);
+    const items = (seriesList || []).map((s, i) => {
+      const path = s.kind === "full" && s.slug ? staticSeriesPath(s.slug) : (s.episodes && s.episodes[0] ? staticPostPath(s.episodes[0]) : "/series");
+      return { "@type": "ListItem", position: i + 1, name: s.name, url: absoluteSiteURL(path) };
+    });
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "CollectionPage",
+          "@id": canonical + "#webpage",
+          name: "Sinhala-Dubbed Korean Dramas — Series & Full Episodes",
+          url: canonical,
+          description: "Browse complete Sinhala-dubbed Korean drama series with full episode guides and trailer collections on VOX.",
+          isPartOf: { "@id": absoluteSiteURL("/#website") },
+          mainEntity: { "@type": "ItemList", numberOfItems: items.length, itemListElement: items },
+        },
+        breadcrumbJSON([{ name: "Home", path: "/" }, { name: "Series", path: canonicalPath }]),
+      ],
+    };
+  }
+  function upsertHeadMeta(attr, name, content) {
+    if (content === undefined || content === null || content === "") return;
+    let el = null;
+    try { el = document.head.querySelector(`meta[${attr}="${String(name).replace(/"/g, '\\"')}"]`); } catch (e) { el = null; }
+    if (!el) { el = document.createElement("meta"); el.setAttribute(attr, name); document.head.appendChild(el); }
+    el.setAttribute("content", content);
+  }
+  function setSEO(opts) {
+    const o = opts || {};
+    if (o.title) document.title = o.title;
+    if (o.description) upsertHeadMeta("name", "description", o.description);
+    if (o.robots) upsertHeadMeta("name", "robots", o.robots);
+    const canonical = o.canonicalPath ? absoluteSiteURL(o.canonicalPath) : (o.canonical ? absoluteSiteURL(o.canonical) : "");
+    if (canonical) {
+      let link = document.head.querySelector('link[rel="canonical"]');
+      if (!link) { link = document.createElement("link"); link.setAttribute("rel", "canonical"); document.head.appendChild(link); }
+      link.setAttribute("href", canonical);
+      upsertHeadMeta("property", "og:url", canonical);
+    }
+    if (o.title) {
+      upsertHeadMeta("property", "og:title", o.title);
+      upsertHeadMeta("name", "twitter:title", o.title);
+    }
+    if (o.description) {
+      upsertHeadMeta("property", "og:description", o.description);
+      upsertHeadMeta("name", "twitter:description", o.description);
+    }
+    if (o.type) upsertHeadMeta("property", "og:type", o.type);
+    if (o.image) {
+      const image = absoluteSiteURL(o.image);
+      upsertHeadMeta("property", "og:image", image);
+      upsertHeadMeta("name", "twitter:image", image);
+    }
+    if (o.imageAlt) upsertHeadMeta("property", "og:image:alt", o.imageAlt);
+    if (o.jsonLd === null) {
+      const old = document.getElementById("vox-seo-jsonld");
+      if (old) old.remove();
+    } else if (o.jsonLd) {
+      let script = document.getElementById("vox-seo-jsonld");
+      if (!script) {
+        script = document.createElement("script");
+        script.type = "application/ld+json";
+        script.id = "vox-seo-jsonld";
+        document.head.appendChild(script);
+      }
+      script.textContent = JSON.stringify(o.jsonLd);
+    }
+  }
+  const INDEX_ROBOTS = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
+  function postSEO(post, canonicalPath, extra) {
+    const path = canonicalPath || canonicalPostPath(post);
+    const base = {
+      title: post.title + " — " + SITE_BRAND,
+      description: post.excerpt,
+      robots: INDEX_ROBOTS,
+      canonicalPath: path,
+      image: post.poster || DEFAULT_OG_IMAGE,
+      imageAlt: post.title + " — VOX",
+      type: hasVideo(post) ? "video.other" : "article",
+      jsonLd: buildPostJsonLd(post, path),
+    };
+    return Object.assign(base, extra || {});
+  }
+  function seriesHubSEO(series, canonicalPath, extra) {
+    const path = canonicalPath || canonicalSeriesPath(series);
+    const eps = (series && series.episodes) || [];
+    const base = {
+      title: series.name + " — Series & full episodes — VOX",
+      description: `${series.name}: ${eps.length} complete Sinhala-dubbed episodes with episode guide and watch progress on VOX. ${series.blurb || ""}`.trim(),
+      robots: INDEX_ROBOTS,
+      canonicalPath: path,
+      image: series.poster || DEFAULT_OG_IMAGE,
+      imageAlt: series.name + " — Sinhala-dubbed series on VOX",
+      type: "website",
+      jsonLd: buildSeriesJsonLd(series, path),
+    };
+    return Object.assign(base, extra || {});
+  }
+  function seriesDirectorySEO(extra) {
+    const catalogs = SERIES_CATALOG;
+    const all = allSeries();
+    const episodeCount = catalogs.reduce((n, s) => n + s.episodeCount, 0);
+    const base = {
+      title: "Sinhala-Dubbed Korean Dramas — Series & Full Episodes | " + SITE_BRAND,
+      description: `Browse ${catalogs.length} complete Sinhala-dubbed Korean drama series (${episodeCount} full episodes) and trailer collections on VOX — episode guides, watch progress and full episodes.`,
+      robots: INDEX_ROBOTS,
+      canonicalPath: "/series",
+      image: catalogs[0] ? catalogs[0].poster : DEFAULT_OG_IMAGE,
+      imageAlt: "Sinhala-dubbed Korean drama series on VOX",
+      type: "website",
+      jsonLd: buildSeriesDirectoryJsonLd(all, "/series"),
+    };
+    return Object.assign(base, extra || {});
+  }
+  function initBaseHashLinks() {
+    if (!document.querySelector("base")) return;
+    document.addEventListener("click", (e) => {
+      if (e.defaultPrevented) return;
+      const a = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+      if (!a) return;
+      const hash = a.getAttribute("href");
+      if (!hash || hash === "#") return;
+      let id = hash.slice(1);
+      try { id = decodeURIComponent(id); } catch (err) { /* keep raw id */ }
+      const target = document.getElementById(id);
+      if (!target) return;
+      e.preventDefault();
+      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      try { history.replaceState(null, "", location.pathname + location.search + hash); } catch (err) { /* ignore */ }
+    });
   }
   function seriesWatchInfo(series) {
     const eps = (series && series.episodes) || [];
@@ -1882,12 +2192,16 @@
     seriesName, seriesPosts, allSeries, isEpisode, feedPosts, seriesBySlug, seriesForPost,
     seriesCatalog: () => SERIES_CATALOG, seriesHubURL, seriesWatchInfo, seriesTileHTML,
     nextEpisode, prevEpisode, episodeShortLabel,
+    absoluteSiteURL, staticPostPath, staticSeriesPath, canonicalPostPath, canonicalSeriesPath,
+    buildPostJsonLd, buildSeriesJsonLd, buildSeriesDirectoryJsonLd,
+    setSEO, postSEO, seriesHubSEO, seriesDirectorySEO,
   };
 
   document.addEventListener("DOMContentLoaded", () => {
     restoreGoogleCredential();
     initAmbient();
     initHeader();
+    initBaseHashLinks();
     initBackToTop();
     initFooter();
     initCounters();

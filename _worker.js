@@ -56,7 +56,7 @@ const BLOCKED_STATIC_EXT = [
   ".md", ".sql", ".toml", ".lock", ".map", ".env", ".bak", ".orig", ".tmp", ".swp",
   ".yml", ".yaml", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".py", ".sh", ".bash", ".php", ".rb", ".ini", ".log",
 ];
-const BLOCKED_STATIC_DIRS = new Set(["functions", "node_modules", "tests", "test", "scripts"]);
+const BLOCKED_STATIC_DIRS = new Set(["functions", "node_modules", "tests", "test", "scripts", "_seo", "_apps"]);
 
 class HttpError extends Error {
   constructor(status, message, headers) {
@@ -1596,6 +1596,51 @@ async function handleApi(request, env, url) {
   return json({ error: "Not found." }, 404);
 }
 
+/* Search-engine sitemap: merges the pre-rendered static sitemap with published
+   Studio posts stored in D1 so custom posts are discoverable too. */
+function xmlText(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]));
+}
+function isoDay(value) {
+  const day = String(value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : "";
+}
+async function serveSitemap(request, env, url) {
+  let xml = "";
+  if (env.ASSETS) {
+    try {
+      const asset = await env.ASSETS.fetch(new Request(new URL("/sitemap.xml", url.origin).toString(), { method: "GET" }));
+      if (asset && asset.ok) xml = await asset.text();
+    } catch (e) { /* fall back to generated entries */ }
+  }
+  if (!xml.includes("<urlset") || !xml.includes("</urlset>")) {
+    const today = new Date().toISOString().slice(0, 10);
+    const base = [["/", "1.0"], ["/series", "0.9"], ["/hire", "0.8"], ["/about", "0.6"]];
+    xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+      base.map(([p, pr]) => `  <url><loc>${xmlText(url.origin + p)}</loc><lastmod>${today}</lastmod><priority>${pr}</priority></url>`).join("\n") + "\n</urlset>\n";
+  }
+  let extra = "";
+  if (env.VOX_DB) {
+    try {
+      const rows = await env.VOX_DB.prepare("SELECT slug, payload, created_at, status, scheduled_at, deleted_at FROM posts ORDER BY created_at DESC LIMIT 200").all();
+      const seen = new Set();
+      for (const row of rows.results || []) {
+        if (!isPublicRow(row)) continue;
+        const post = sanitizeStoredPost(rowPayload(row));
+        if (!post || !post.slug || !SLUG_RE.test(post.slug) || seen.has(post.slug)) continue;
+        seen.add(post.slug);
+        const lastmod = isoDay(post.date) || isoDay(row.created_at);
+        const loc = url.origin + "/post?slug=" + encodeURIComponent(post.slug);
+        extra += `  <url>\n    <loc>${xmlText(loc)}</loc>\n` + (lastmod ? `    <lastmod>${lastmod}</lastmod>\n` : "") +
+          "    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>\n";
+      }
+    } catch (e) { /* static entries still serve when storage is unavailable */ }
+  }
+  if (extra) xml = xml.replace("</urlset>", () => extra + "</urlset>");
+  const headers = { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=1800" };
+  return new Response(request.method === "HEAD" ? null : xml, { status: 200, headers });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1632,6 +1677,9 @@ export default {
     try {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return secureResponse(json({ error: "Method not allowed." }, 405, { allow: "GET, HEAD" }), url);
+      }
+      if (url.pathname === "/sitemap.xml") {
+        return secureResponse(await serveSitemap(request, env, url), url);
       }
       if (isBlockedStaticPath(url.pathname)) {
         return secureResponse(new Response(request.method === "HEAD" ? null : "Not found.", {

@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /studio
+Disallow: /studio.html
+Disallow: /api/
+Disallow: /media/
+Disallow: /updates/
+Disallow: /_apps/
+Disallow: /_seo/
+
+Sitemap: https://wegalad-netizen.github.io/sitemap.xml

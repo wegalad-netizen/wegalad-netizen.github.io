@@ -91,7 +91,7 @@
           </a>`;
       return `<div class="billboard-slide${i === 0 ? " active" : ""}" data-bb-slide="${i}" role="group" aria-roledescription="slide" aria-label="${i + 1} of ${slides.length}: ${esc(p.title)}">
         <p class="bb-kicker"><span class="bb-originals">VOX</span><span class="bb-kicker-sep"></span> ${pinned ? "Pinned to hero" : "Featured"} · ${esc(p.category)}</p>
-        <h1 class="bb-title">${esc(p.title).replace(/-/g, "‑")}</h1>
+        <h2 class="bb-title">${esc(p.title).replace(/-/g, "‑")}</h2>
         <div class="bb-meta">
           <span class="bb-badge">${esc(p.category)}</span>
           <span>${fmtDate(p.date)}</span><span class="bb-dot"></span>
@@ -388,6 +388,12 @@
     const gridEl = $("#posts-grid"), chipsEl = $("#category-chips"), searchEl = $("#post-search"), countEl = $("#post-count");
     if (!gridEl) return;
 
+    const initialQ = (new URLSearchParams(location.search).get("q") || "").trim();
+    if (initialQ) {
+      state.q = initialQ.toLowerCase();
+      if (searchEl) searchEl.value = initialQ;
+    }
+
     const cats = ["All", ...Array.from(new Set(posts.map((p) => p.category)))];
 
     function apply() {
@@ -540,6 +546,10 @@
     }
 
     apply();
+    if (initialQ) setTimeout(() => {
+      const browse = $("#browse");
+      if (browse && browse.scrollIntoView) browse.scrollIntoView({ block: "start" });
+    }, 30);
   }
 
   /* ---------------- header search icon ---------------- */

@@ -1,0 +1,54 @@
+name: Submit VOX sitemap to IndexNow
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "_apps/**"
+      - "updates/**"
+      - ".github/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+
+concurrency:
+  group: seo-indexnow
+  cancel-in-progress: true
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Wait for GitHub Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target="$(git rev-parse HEAD)"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null 2>&1 || true
+          for attempt in $(seq 1 60); do
+            json="$(gh api "repos/${GITHUB_REPOSITORY}/pages/builds/latest")"
+            status="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')"
+            commit="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))')"
+            if [ "$status" = "built" ] && [ "$commit" = "$target" ]; then
+              echo "GitHub Pages is live for $target."
+              exit 0
+            fi
+            if [ "$status" = "errored" ] && [ "$commit" = "$target" ]; then
+              echo "GitHub Pages build failed for $target." >&2
+              exit 1
+            fi
+            echo "Waiting for GitHub Pages ($status, commit ${commit:0:7}, attempt $attempt)..."
+            sleep 5
+          done
+          echo "Timed out waiting for GitHub Pages." >&2
+          exit 1
+
+      - name: Submit sitemap to IndexNow
+        run: node _seo/ping-indexnow.mjs --origin https://wegalad-netizen.github.io

@@ -189,14 +189,31 @@
 
   function initPostPage() {
     const params = new URLSearchParams(location.search);
-    const post = getPost(params.get("slug")) || ((A.feedPosts ? A.feedPosts() : sortedPosts())[0]);
+    const requestedSlug = params.get("slug") || (document.body && document.body.dataset.slug) || "";
+    const foundPost = getPost(requestedSlug);
+    const post = foundPost || ((A.feedPosts ? A.feedPosts() : sortedPosts())[0]);
     const headEl = $("#post-head"), coverEl = $("#post-cover"), playerEl = $("#post-player");
     const contentEl = $("#post-content"), sidebarEl = $("#post-sidebar"), relatedEl = $("#related-grid");
     if (!post || !headEl || !contentEl) return;
 
-    document.title = post.title + " — VOX";
-    const metaDesc = $('meta[name="description"]');
-    if (metaDesc) metaDesc.setAttribute("content", post.excerpt);
+    const notFound = !!(requestedSlug && !foundPost);
+    const templateOnly = !requestedSlug;
+    const staticCanonical = document.body && document.body.dataset.canonical;
+    const canonicalPath = (notFound || templateOnly) ? "/post" : (staticCanonical || A.canonicalPostPath(post));
+    if (A.setSEO && A.postSEO) {
+      const seoExtra = notFound ? {
+        title: "Post not found — VOX Voice-Over Team",
+        description: "This VOX post could not be found. Browse videos, K-Drama series and booth notes on the VOX website.",
+        image: "/video/neon-horizons.jpg",
+        robots: "noindex, follow",
+        jsonLd: null,
+      } : (templateOnly ? { robots: "noindex, follow" } : {});
+      A.setSEO(A.postSEO(post, canonicalPath, seoExtra));
+    } else {
+      document.title = post.title + " — VOX";
+      const metaDesc = $('meta[name="description"]');
+      if (metaDesc) metaDesc.setAttribute("content", post.excerpt);
+    }
     trackEvent("view", post.slug);
     const ownersPick = A.isOwnersPick && A.isOwnersPick(post);
 

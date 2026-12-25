@@ -4,10 +4,10 @@ A dark, animated, streaming-style website for **VOX**, a voice-over team. It dou
 
 The look is inspired by streaming services like watch.plex.tv: a near-black canvas, Plex-gold accent (`#f9be03` / `#e5a00d`), a full-bleed hero billboard carousel, horizontal content rows with scroll arrows, hover-zoom tiles, a cinema-style video overlay, and a fixed header that turns solid on scroll.
 
-No build step — plain HTML, CSS, and JavaScript.
+No runtime build step — plain HTML, CSS, and JavaScript. An optional Node script (`_seo/build.mjs`) pre-renders the search-engine pages (`/watch/…/`, `/notes/…/`, `/shows/…/`, `sitemap.xml`, `robots.txt`, `404.html`) and static fallback content in the home and series pages.
 
-**Live site (Cloudflare Pages):** https://voxwebsite.pages.dev/  
-**GitHub mirror (GitHub Pages):** https://wegalad-netizen.github.io/  
+**Live site (GitHub Pages, current deployment):** https://wegalad-netizen.github.io/  
+**Cloudflare Pages host (Worker, media, Studio API):** https://voxwebsite.pages.dev/  
 **Source repo:** https://github.com/wegalad-netizen/wegalad-netizen.github.io
 
 ## Pages
@@ -185,6 +185,37 @@ The Media tab, `/media/<id>` playback, media APIs and `/.well-known/assetlinks.j
 
 After deploying, add both origins (`https://voxwebsite.pages.dev` and `https://wegalad-netizen.github.io`) to **Authorized JavaScript origins** for your Google OAuth client ID so real Google sign-in works on the live site.
 
+## Search engines & SEO
+
+The site is built to be crawled and indexed for searches like **"Vox website"**, **"VOX Voice-Over Team"**, Sinhala-dubbed K-Drama titles and episode names.
+
+- **Pre-rendered canonical pages:** `_seo/build.mjs` reads `js/posts.js` and `js/series-data.js` and writes static, crawlable pages with unique titles, descriptions, canonical URLs, Open Graph/Twitter tags and JSON-LD (Organization, WebSite, VideoObject, TVEpisode/TVSeries, Article, BreadcrumbList):
+  - `/watch/<slug>/` — video posts, trailer reads and all 158 Sinhala-dubbed episodes (including the legacy `boys-over-flowers-sinhala-dubbed` slug)
+  - `/notes/<slug>/` — text-only booth notes
+  - `/shows/<slug>/` — full series hubs with the complete episode guide
+- **Static fallbacks:** `index.html` and `series.html` contain real headings, cards, series tiles and links inside `<!-- seo:…:start/end -->` marker blocks, so crawlers see the full catalogue before JavaScript runs; the interactive JS replaces those blocks on load. The home page has one visible-for-crawlers `<h1>` (“Vox Website — VOX Voice-Over Team…”), and `/?q=…` pre-fills the browse search.
+- **`post.html?slug=` and `series.html?slug=`:** JavaScript updates their canonical URL to the matching `/watch/…/`, `/notes/…/` or `/shows/…/` page and updates OG/JSON-LD metadata. Unknown slugs and the bare templates are set to `noindex, follow`. Custom posts published in Studio canonicalize to `/post?slug=<slug>`.
+- **`robots.txt`, `sitemap.xml`, `404.html`:** generated at the repo root. The sitemap lists home, series, hire, about, all full series hubs, all feed posts and all episodes (190 URLs) with poster images. Studio on-page content is `noindex` and disallowed in `robots.txt`; API, media, updates and tool folders are disallowed.
+- **Worker sitemap:** `_worker.js` serves `/sitemap.xml` by merging the static sitemap with published custom posts from D1 (drafts, deleted and future scheduled posts excluded) so Studio posts are discoverable on the Cloudflare deployment too. It also blocks `/_seo/` and `/_apps/` from being served.
+- **IndexNow (Bing, Yandex, Seznam, Naver, Yep):** a root `<key>.txt` file verifies host ownership, `_seo/ping-indexnow.mjs` submits every sitemap URL, and `.github/workflows/seo-indexnow.yml` waits for the GitHub Pages build after each site push to `main` and submits automatically. Run manually with:
+
+```bash
+node _seo/build.mjs                  # regenerate pages, sitemap, robots, root fallbacks
+node _seo/ping-indexnow.mjs --dry-run
+node _seo/ping-indexnow.mjs          # submit to IndexNow after the site is live
+```
+
+- **Canonical host:** the default is `https://wegalad-netizen.github.io`. To make `https://voxwebsite.pages.dev` canonical instead (after Cloudflare can be deployed), rebuild and commit with that origin and update the workflow's `--origin`:
+
+```bash
+VOX_SITE_ORIGIN=https://voxwebsite.pages.dev node _seo/build.mjs
+# also change --origin in .github/workflows/seo-indexnow.yml, then deploy the folder to Cloudflare Pages
+```
+
+- **Google Search Console (one-time manual step):** Google does not use IndexNow. Sign in to [Google Search Console](https://search.google.com/search-console) with the site owner account, add the URL-prefix property `https://wegalad-netizen.github.io/`, verify it (HTML tag `<meta name="google-site-verification" …>` in `index.html` or the provided verification HTML file in the repo root), then **Sitemaps → submit `sitemap.xml`** and use **URL Inspection → Request indexing** for `/`, `/series` and a few top `/shows/…/` and `/watch/…/` pages. Bing Webmaster Tools can also import from Search Console; IndexNow above already notifies Bing automatically.
+
+Re-run `node _seo/build.mjs` whenever you edit `js/posts.js`, `js/series-data.js`, the post/series card data shape or the root head metadata. Indexing is not instant: search engines typically take days to a few weeks to crawl new pages, and the generic query "Vox website" competes with Vox Media, so expect the site to rank first for more specific queries (for example “Vox Website VOX Voice-Over Team” or a series/episode title) before the broad one.
+
 ## Preview locally
 
 From this folder:
@@ -203,13 +234,21 @@ Local MP4 clips work offline and when opening `index.html` directly, **but K-Dra
 ```
 vox-website/
 ├── index.html · post.html · hire.html · about.html · studio.html
-├── _worker.js                    Cloudflare Worker: verified Google roles, granular admin permissions, D1 posts/drafts/scheduling/trash, settings/curation/profile, comments + moderation, analytics events, activity log, backup/restore, media library API + range streaming proxy, assetlinks.json, local video byte ranges, CSP/security headers
+├── watch/ · notes/ · shows/      Pre-rendered static SEO pages (generated by _seo/build.mjs; do not edit by hand)
+├── robots.txt · sitemap.xml · 404.html  Search-engine files generated by _seo/build.mjs
+├── <indexnow-key>.txt            IndexNow host-verification key file (value = file name without .txt)
+├── _seo/
+│   ├── build.mjs                 Static SEO generator: canonical pages, JSON-LD, sitemap, robots, root fallbacks
+│   └── ping-indexnow.mjs         Submits sitemap URLs to IndexNow after deploy
+├── _worker.js                    Cloudflare Worker: verified Google roles, granular admin permissions, D1 posts/drafts/scheduling/trash, settings/curation/profile, comments + moderation, analytics events, activity log, backup/restore, media library API + range streaming proxy, assetlinks.json, local video byte ranges, CSP/security headers, dynamic /sitemap.xml merge (D1 custom posts)
 ├── schema.sql                    D1 schema: admins (permissions/suspended), site_owners, posts (status/scheduled/deleted), settings, events, comments, activity_log
 ├── updates/
 │   ├── owner.json · admin.json   VOX Owner / VOX Admin auto-update manifests (versions, sizes, SHA-256, notes)
 │   └── VOX-Owner-<code>.apk · VOX-Admin-<code>.apk  signed update APKs staged by _apps/publish-update.sh
 ├── _apps/                        VOX Owner / Admin Android app source (trusted web activity launchers + auto-updater), release.json, build/stage scripts; signing keys/build/dist are git-ignored; hidden from GitHub Pages because it starts with _
-├── .github/workflows/publish-apps.yml  GitHub Actions workflow: builds with repository signing secrets, verifies fingerprints, stages updates/ and requests a GitHub Pages build
+├── .github/workflows/
+│   ├── publish-apps.yml          Builds the Android apps with repository signing secrets, verifies fingerprints, stages updates/ and requests a GitHub Pages build
+│   └── seo-indexnow.yml          Waits for the GitHub Pages build after site pushes and submits sitemap.xml to IndexNow
 ├── manifest.webmanifest  web app name "VOX" + icons for Add to Home Screen / install
 ├── css/
 │   ├── motion.css       touch-aware menu, button and reveal animations
@@ -226,8 +265,8 @@ vox-website/
 │   ├── posts.js         seed posts, cover art selection, seed comments
 │   ├── core.js          shared helpers, icons, cards, likes, D1 comments + local fallback helpers, newsletter, Google sign-in, server-verified roles/permissions, settings + announcement bar, media API helpers, HTML sanitiser, watch history, My List, analytics events
 │   ├── video.js         shared video engine: cinema overlay, custom controls, YouTube trailers, mini player
-│   ├── home.js          billboard, curated rows/Top 10, filters/search, owner profile/hero, community wall
-│   ├── post.js          post page, video embed, TOC, Google-gated D1 comments, share, related
+│   ├── home.js          billboard, curated rows/Top 10, filters/search (+ ?q= prefill), owner profile/hero, community wall
+│   ├── post.js          post page, video embed, TOC, Google-gated D1 comments, share, related, per-post SEO/canonical updates
 │   ├── hire.js          rate estimator, brief form, FAQ accordion
 │   ├── about.js         contact form
 │   └── studio.js        owner/admin studio: sign-in gate, unlock transition, app-mode role gating, posts/drafts/scheduling/trash, media upload/library, curation, site controls, profile, moderation, analytics, access, backup/restore, activity log

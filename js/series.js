@@ -81,8 +81,16 @@
     const fullCount = all.filter((s) => s.kind === "full").length;
     const collectionCount = all.length - fullCount;
     const catalogs = A.seriesCatalog ? A.seriesCatalog() : [];
-    document.title = "Series & full episodes — VOX";
-    setMeta(`Browse ${catalogs.length} complete Sinhala-dubbed Korean drama series and trailer collections on VOX — episode guides, watch progress and full episodes.`);
+    if (A.setSEO && A.seriesDirectorySEO) {
+      const seo = A.seriesDirectorySEO(notice ? {
+        title: "Series not found — Series & full episodes — VOX",
+        robots: "noindex, follow",
+      } : {});
+      A.setSEO(seo);
+    } else {
+      document.title = "Series & full episodes — VOX";
+      setMeta(`Browse ${catalogs.length} complete Sinhala-dubbed Korean drama series and trailer collections on VOX — episode guides, watch progress and full episodes.`);
+    }
     view.innerHTML = `
       ${directoryHero()}
       <section class="section series-directory" id="series-directory" aria-labelledby="series-directory-title">
@@ -246,8 +254,14 @@
         </div>`
       : `<p class="series-hub-complete-note">${ICON.check} All ${eps.length} episodes are complete, publicly available and dubbed in Sinhala.</p>`;
 
-    document.title = series.name + " — Series & full episodes — VOX";
-    setMeta(`${series.name}: ${eps.length} complete Sinhala-dubbed episodes with episode guide and watch progress on VOX. ${series.blurb}`);
+    const staticCanonical = document.body && document.body.dataset.canonical;
+    const canonicalPath = staticCanonical || (A.canonicalSeriesPath ? A.canonicalSeriesPath(series) : "/series");
+    if (A.setSEO && A.seriesHubSEO) {
+      A.setSEO(A.seriesHubSEO(series, canonicalPath));
+    } else {
+      document.title = series.name + " — Series & full episodes — VOX";
+      setMeta(`${series.name}: ${eps.length} complete Sinhala-dubbed episodes with episode guide and watch progress on VOX. ${series.blurb}`);
+    }
 
     view.innerHTML = `
       <section class="series-hub-hero" aria-labelledby="series-hub-title">
@@ -317,7 +331,7 @@
   /* ---------------- boot ---------------- */
   function init() {
     if (!view) return;
-    const slug = new URLSearchParams(location.search).get("slug") || "";
+    const slug = new URLSearchParams(location.search).get("slug") || (document.body && document.body.dataset.slug) || "";
     if (!slug) {
       renderDirectory("");
       return;

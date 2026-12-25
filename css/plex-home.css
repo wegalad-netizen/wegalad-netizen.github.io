@@ -715,7 +715,7 @@ html.has-announcement .site-hero {
 .site-hero[hidden] {
   display: none;
 }
-.site-hero h1 {
+.site-hero h2 {
   margin: 0 0 8px;
   font-family: var(--font-head);
   font-size: clamp(2rem, 4.6vw, 3.2rem);
@@ -732,7 +732,7 @@ html.has-announcement .site-hero {
   line-height: 1.65;
 }
 .site-hero p[hidden],
-.site-hero h1[hidden] {
+.site-hero h2[hidden] {
   display: none;
 }
 .owner-profile {
