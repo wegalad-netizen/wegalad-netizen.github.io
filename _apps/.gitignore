@@ -1,0 +1,6 @@
+# Private signing material and build output
+keys/
+build/
+dist/
+__pycache__/
+*.pyc

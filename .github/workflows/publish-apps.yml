@@ -1,0 +1,189 @@
+name: Publish VOX Android apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "New versionCode (blank uses _apps/release.json)"
+        required: false
+        default: ""
+        type: string
+      version_name:
+        description: "New versionName (blank uses _apps/release.json)"
+        required: false
+        default: ""
+        type: string
+      min_version_code:
+        description: "minVersionCode for required updates (blank uses _apps/release.json)"
+        required: false
+        default: ""
+        type: string
+      release_notes:
+        description: "Release notes shown in the update prompt (blank uses _apps/release.json)"
+        required: false
+        default: ""
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "_apps/template/**"
+      - "_apps/vendor/**"
+      - "_apps/tools/make_icons.py"
+      - "_apps/build.sh"
+      - "_apps/release.json"
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: publish-vox-apps
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android build tools
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -f "$SDK/platforms/android-34/android.jar" ] || ! ls "$SDK"/build-tools/*/lib/d8.jar >/dev/null 2>&1; then
+            SDKMGR="$(command -v sdkmanager || true)"
+            if [ -z "$SDKMGR" ]; then SDKMGR="$SDK/cmdline-tools/latest/bin/sdkmanager"; fi
+            if [ -z "$SDKMGR" ] || [ ! -x "$SDKMGR" ]; then SDKMGR="$SDK/tools/bin/sdkmanager"; fi
+            yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+            "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          fi
+          BUILD_TOOLS="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+          echo "Using Android SDK $SDK with build-tools $(basename "$BUILD_TOOLS")"
+
+      - name: Install icon dependencies
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
+          if [ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq fonts-dejavu-core
+          fi
+
+      - name: Restore signing keys
+        env:
+          OWNER_KEYSTORE_B64: ${{ secrets.VOX_OWNER_KEYSTORE_B64 }}
+          OWNER_KEYSTORE_PASS: ${{ secrets.VOX_OWNER_KEYSTORE_PASS }}
+          ADMIN_KEYSTORE_B64: ${{ secrets.VOX_ADMIN_KEYSTORE_B64 }}
+          ADMIN_KEYSTORE_PASS: ${{ secrets.VOX_ADMIN_KEYSTORE_PASS }}
+        run: |
+          set -euo pipefail
+          for name in OWNER_KEYSTORE_B64 OWNER_KEYSTORE_PASS ADMIN_KEYSTORE_B64 ADMIN_KEYSTORE_PASS; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing repository secret: $name" >&2
+              exit 1
+            fi
+          done
+          umask 077
+          mkdir -p _apps/keys
+          printf '%s' "$OWNER_KEYSTORE_B64" | base64 -d > _apps/keys/owner.keystore
+          printf '%s' "$OWNER_KEYSTORE_PASS" | tr -d '\r\n' > _apps/keys/owner.pass
+          printf '%s' "$ADMIN_KEYSTORE_B64" | base64 -d > _apps/keys/admin.keystore
+          printf '%s' "$ADMIN_KEYSTORE_PASS" | tr -d '\r\n' > _apps/keys/admin.pass
+          chmod 600 _apps/keys/owner.keystore _apps/keys/admin.keystore _apps/keys/owner.pass _apps/keys/admin.pass
+
+      - name: Resolve release metadata
+        env:
+          OVERRIDE_VERSION_CODE: ${{ inputs.version_code }}
+          OVERRIDE_VERSION_NAME: ${{ inputs.version_name }}
+          OVERRIDE_MIN_VERSION_CODE: ${{ inputs.min_version_code }}
+          OVERRIDE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          python3 _apps/tools/release_config.py _apps/release.json "$RUNNER_TEMP/release.json"
+          echo "RELEASE_FILE=$RUNNER_TEMP/release.json" >> "$GITHUB_ENV"
+          cat "$RUNNER_TEMP/release.json"
+
+      - name: Build and stage update feed
+        env:
+          REQUIRE_EXISTING_KEYS: "1"
+        run: ./_apps/publish-update.sh --stage-only
+
+      - name: Verify signing certificates
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess
+
+          expected = {
+              "_apps/dist/VOX-Owner.apk": "222e5cbfab52df6ffbbf91f3e5bc6fc2a7bee7be82780f4a9ea05846fb9a394a",
+              "_apps/dist/VOX-Admin.apk": "7b979362435f759b2aa68e1ac1b6bda22861e38ef9f8876e23567cdd44261391",
+          }
+          for apk, want in expected.items():
+              output = subprocess.check_output(["apksigner", "verify", "--print-certs", apk], text=True)
+              digest = ""
+              for line in output.splitlines():
+                  if "certificate SHA-256 digest:" in line:
+                      digest = line.split(":", 1)[1].strip().lower()
+              if digest != want:
+                  raise SystemExit("unexpected signing certificate for " + apk)
+              print("signing certificate matches for " + apk)
+          PY
+
+      - name: Commit update feed
+        id: commit
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/release.json" _apps/release.json
+          VERSION_LABEL="$(python3 -c 'import json; d=json.load(open("_apps/release.json", encoding="utf-8")); print(d["versionName"] + " (" + str(d["versionCode"]) + ")")')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- updates _apps/release.json
+          if git diff --cached --quiet -- updates _apps/release.json; then
+            echo "No update feed changes to commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "Publish VOX Android apps $VERSION_LABEL" -- updates _apps/release.json
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish update feed on GitHub Pages
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target="$(git rev-parse HEAD)"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null 2>&1 || true
+          for attempt in $(seq 1 36); do
+            json="$(gh api "repos/${GITHUB_REPOSITORY}/pages/builds/latest")"
+            status="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')"
+            commit="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))')"
+            if [ "$status" = "built" ] && [ "$commit" = "$target" ]; then
+              echo "GitHub Pages is live for $target."
+              exit 0
+            fi
+            if [ "$status" = "errored" ] && [ "$commit" = "$target" ]; then
+              echo "GitHub Pages build failed for $target." >&2
+              exit 1
+            fi
+            echo "Waiting for GitHub Pages ($status, attempt $attempt)..."
+            sleep 5
+          done
+          echo "Timed out waiting for GitHub Pages." >&2
+          exit 1

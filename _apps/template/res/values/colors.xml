@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vox_bg">#0c0e12</color>
+    <color name="vox_surface">#111317</color>
+    <color name="vox_border">#232830</color>
+    <color name="vox_text">#e7eaee</color>
+    <color name="vox_muted">#8d96a5</color>
+    <color name="vox_accent">__ACCENT__</color>
+    <color name="vox_accent_dim">__ACCENT_DIM__</color>
+    <color name="ic_launcher_background">#0c0e12</color>
+</resources>

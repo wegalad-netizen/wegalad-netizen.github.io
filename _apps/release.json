@@ -1,0 +1,6 @@
+{
+  "versionCode": 3,
+  "versionName": "1.2",
+  "minVersionCode": 1,
+  "notes": "Releases are now built, signed and published automatically by GitHub Actions. Includes automatic update checks, size and SHA-256 verification, and one-tap installation."
+}
