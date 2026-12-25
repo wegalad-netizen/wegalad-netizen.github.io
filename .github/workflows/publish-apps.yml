@@ -46,13 +46,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 0
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -126,20 +126,19 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import re
           import subprocess
 
           expected = {
               "_apps/dist/VOX-Owner.apk": "222e5cbfab52df6ffbbf91f3e5bc6fc2a7bee7be82780f4a9ea05846fb9a394a",
               "_apps/dist/VOX-Admin.apk": "7b979362435f759b2aa68e1ac1b6bda22861e38ef9f8876e23567cdd44261391",
           }
+          pattern = re.compile(r"certificate SHA-256 digest:\s*([0-9a-fA-F]{64})")
           for apk, want in expected.items():
               output = subprocess.check_output(["apksigner", "verify", "--print-certs", apk], text=True)
-              digest = ""
-              for line in output.splitlines():
-                  if "certificate SHA-256 digest:" in line:
-                      digest = line.split(":", 1)[1].strip().lower()
-              if digest != want:
-                  raise SystemExit("unexpected signing certificate for " + apk)
+              digests = {value.lower() for value in pattern.findall(output)}
+              if digests != {want}:
+                  raise SystemExit("unexpected signing certificate for " + apk + ": " + ",".join(sorted(digests)))
               print("signing certificate matches for " + apk)
           PY
 
