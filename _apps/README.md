@@ -43,7 +43,7 @@ cd /data/data/com.termux/files/home/vox-apps
 ./publish-update.sh
 ```
 
-`publish-update.sh` builds both signed APKs, verifies them with `aapt2`, copies versioned files into `../vox-website/updates/` (`VOX-Owner-<code>.apk`, `VOX-Admin-<code>.apk`), writes `owner.json` and `admin.json` with each APK's byte size and SHA-256, updates `release.json`, then commits `updates/` and `release.json` and pushes. Environment variables `VERSION_CODE`, `VERSION_NAME`, `MIN_VERSION_CODE` and `RELEASE_NOTES` (or `RELEASE_NOTES_FILE`) override `release.json`. Options: `--skip-build` publishes the APKs already in `dist/`; `--stage-only` writes the files without committing or pushing.
+`publish-update.sh` builds both signed APKs, verifies them with `aapt2`, copies versioned files into `../updates/` (`VOX-Owner-<code>.apk`, `VOX-Admin-<code>.apk`), writes `owner.json` and `admin.json` with each APK's byte size and SHA-256, updates `release.json`, then commits `updates/` and `release.json` and pushes. Environment variables `VERSION_CODE`, `VERSION_NAME`, `MIN_VERSION_CODE` and `RELEASE_NOTES` (or `RELEASE_NOTES_FILE`) override `release.json`. Options: `--skip-build` publishes the APKs already in `dist/`; `--stage-only` writes the files without committing or pushing.
 
 The staging tool refuses a lower `versionCode` or a different APK reusing an already-published `versionCode`, so always bump `versionCode` for new app code. Old versioned APKs for each app are removed from `updates/` after the new manifests are written. GitHub Pages publishes the new feed within about a minute; the next app launch sees it automatically. Cloudflare Pages serves the same `/updates/` files when the site is deployed, but the apps read the GitHub Pages mirror as their primary update feed.
 
