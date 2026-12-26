@@ -21,13 +21,12 @@ window.VOX = {
     clientId: "206295208542-05faau9oce0bst9tg37q1b1t0vv0j1bs.apps.googleusercontent.com",
   },
 
-  /* Replace with your real profile links */
+  /* Social profiles (shown in every footer and linked in Organization schema) */
   socials: [
-    { id: "youtube",   label: "YouTube",   url: "https://youtube.com/" },
-    { id: "instagram", label: "Instagram", url: "https://instagram.com/" },
-    { id: "tiktok",    label: "TikTok",    url: "https://tiktok.com/" },
-    { id: "x",         label: "X",         url: "https://x.com/" },
-    { id: "mail",      label: "Email",     url: "mailto:hello@voxvoice.example" }
+    { id: "youtube", label: "YouTube", url: "https://youtube.com/@VoxProductionsSL" },
+    { id: "tiktok",  label: "TikTok",  url: "https://www.tiktok.com/@vox.productions.sl" },
+    { id: "discord", label: "Discord", url: "https://discord.gg/xDZDMrmg6" },
+    { id: "mail",    label: "Email",   url: "mailto:hello@voxvoice.example" }
   ],
 
   /* Indicative sample rates for the estimator on hire.html.

@@ -962,6 +962,7 @@
     youtube: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.6 7.2a2.8 2.8 0 0 0-2-2C17.9 4.8 12 4.8 12 4.8s-5.9 0-7.6.4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 2 12a29 29 0 0 0 .4 4.8 2.8 2.8 0 0 0 2 2c1.7.4 7.6.4 7.6.4s5.9 0 7.6-.4a2.8 2.8 0 0 0 2-2A29 29 0 0 0 22 12a29 29 0 0 0-.4-4.8zM10 15.2V8.8l5.5 3.2z"/></svg>',
     instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="0.6" fill="currentColor"/></svg>',
     tiktok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4v10.6a3.6 3.6 0 1 1-3.1-3.57"/><path d="M14 4c.4 2.5 2.1 4.1 4.6 4.3"/></svg>',
+    discord: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52 13.78 13.78 0 0 0-.63 1.29 18.27 18.27 0 0 0-5.6 0 12.9 12.9 0 0 0-.64-1.29 19.74 19.74 0 0 0-4.88 1.52C1.65 8.16.91 11.86 1.28 15.5a19.9 19.9 0 0 0 6.04 3.06 14.3 14.3 0 0 0 1.3-2.11 12.9 12.9 0 0 1-2.05-.98c.17-.13.34-.26.5-.4a14.2 14.2 0 0 0 12.1 0c.17.14.33.27.51.4-.65.38-1.34.71-2.06.98a14.3 14.3 0 0 0 1.3 2.11 19.86 19.86 0 0 0 6.04-3.06c.44-4.22-.75-7.88-3.14-11.13zM8.68 13.85c-1.18 0-2.15-1.08-2.15-2.4s.95-2.4 2.15-2.4 2.17 1.08 2.15 2.4c0 1.32-.95 2.4-2.15 2.4zm7.91 0c-1.18 0-2.15-1.08-2.15-2.4s.95-2.4 2.15-2.4 2.17 1.08 2.15 2.4c0 1.32-.95 2.4-2.15 2.4z"/></svg>',
     x: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 3H22l-6.8 7.8L23 21h-6.3l-4.9-6.4L6.2 21H3l7.3-8.4L1.5 3h6.4l4.4 5.8L18.9 3zm-1.1 16h1.7L7.9 4.7H6.1L17.8 19z"/></svg>',
     mail: ICON.mail,
   };
@@ -1224,7 +1225,18 @@
     };
   }
   function orgRef() {
-    return { "@type": "Organization", "@id": absoluteSiteURL("/#organization"), name: SITE_BRAND, url: absoluteSiteURL("/"), logo: { "@type": "ImageObject", url: absoluteSiteURL(SITE_LOGO) } };
+    return {
+      "@type": "Organization",
+      "@id": absoluteSiteURL("/#organization"),
+      name: SITE_BRAND,
+      url: absoluteSiteURL("/"),
+      logo: { "@type": "ImageObject", url: absoluteSiteURL(SITE_LOGO) },
+      sameAs: [
+        "https://youtube.com/@VoxProductionsSL",
+        "https://www.tiktok.com/@vox.productions.sl",
+        "https://discord.gg/xDZDMrmg6",
+      ],
+    };
   }
   function videoObject(post, canonicalURL) {
     const image = absoluteSiteURL(post.poster || DEFAULT_OG_IMAGE);

@@ -258,7 +258,15 @@ function breadcrumbJSON(items) {
   };
 }
 function orgRef() {
-  return { "@type": "Organization", "@id": abs("/#organization"), name: SITE_BRAND, url: abs("/"), logo: { "@type": "ImageObject", url: abs("/assets/icon-512.png") } };
+  return {
+    "@type": "Organization", "@id": abs("/#organization"), name: SITE_BRAND, url: abs("/"),
+    logo: { "@type": "ImageObject", url: abs("/assets/icon-512.png") },
+    sameAs: [
+      "https://youtube.com/@VoxProductionsSL",
+      "https://www.tiktok.com/@vox.productions.sl",
+      "https://discord.gg/xDZDMrmg6",
+    ],
+  };
 }
 function videoObject(post, canonicalURL) {
   const image = abs(post.poster || DEFAULT_OG_IMAGE);
